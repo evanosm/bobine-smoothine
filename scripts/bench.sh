@@ -3,7 +3,7 @@
 # référence : chaque plan est fabriqué à 1 920 im./s (un pixel de mouvement au plus d'une image à
 # l'autre, sans quoi la référence elle-même aurait des marches), la vidéo à flouter en garde une sur 64
 # (30 im./s), la référence moyenne les images rapides pendant l'ouverture de l'obturateur
-# (worker/examples/bench.rs). Tableaux sur la sortie standard ; planches de contrôle PNG dans
+# (worker/examples/bench.rs). Tableaux sur la sortie standard ; planches de contrôle JPEG dans
 # bench/controle/ (suivies par git), plans et fichiers lourds dans bench/work/ (hors git).
 #   scripts/bench.sh   trois plans en 1280 × 720, plus le panoramique en 1920 × 1080 (temps)
 # Il faut ffmpeg et les modèles (scripts/fetch-models.sh). Sur une machine partagée :
@@ -46,6 +46,6 @@ for spec in "pan $W $H 880 200" "objet $W $H 700 300" "rotation $W $H 0 560" "pa
   set -- $spec
   "$bin" "$work" "$1" "$2" "$3" "$4" "$5"
   for angle in 180 360; do
-    ff -f rawvideo -pix_fmt rgba -s ${strip_w}x144 -i "$work/$1-$angle.rgba" -frames:v 1 "$out/$1-$angle.png"
+    ff -f rawvideo -pix_fmt rgba -s ${strip_w}x144 -i "$work/$1-$angle.rgba" -frames:v 1 -q:v 3 "$out/$1-$angle.jpg"
   done
 done

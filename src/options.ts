@@ -21,9 +21,10 @@ export const MAX_SAMPLES = 32;
 /**
  * Sous-images par demi-image du média (180° à vitesse 1) : le nombre suit la longueur de
  * l'obturateur, pour que l'écart entre deux sous-images reste le même. Choisi d'après les mesures
- * (README, « Mesures ») : au-delà de 8, l'écart à une vraie pose longue ne baisse presque plus.
+ * (README, « Mesures ») : 4 donne presque tout sur les mouvements d'ensemble, 8 gagne encore 1 dB
+ * sur un objet qui passe devant le décor ; 2 laisse des traînées d'objet trop pauvres.
  */
-export const SAMPLES_PER_HALF_FRAME: Record<Quality, number> = { fast: 2, fine: 8 };
+export const SAMPLES_PER_HALF_FRAME: Record<Quality, number> = { fast: 4, fine: 8 };
 
 export type PresetId = "light" | "cinema" | "edit";
 export const PRESETS: { id: PresetId; angle: number }[] = [

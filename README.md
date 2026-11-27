@@ -75,10 +75,37 @@ vraie pose longue : la moyenne, en lumière linéaire, des images rapides pendan
 référence en PSNR (dB, plus haut = plus proche), moyenne des images 1 à 10, sur toute l'image et sur les zones
 qui bougent. Apple M1 Pro (Metal, f16), le 2026-11-27.
 
-RESULTATS
+PSNR sur toute l'image, 1280 × 720 (tous les tableaux, zones qui bougent comprises : `bench/RESULTS.md`) :
 
-Planches de contrôle dans `bench/controle/` (`<plan>-<angle>.png`) : le même détail de l'image 6, de gauche à
-droite : image nette, référence, puis les méthodes dans l'ordre des tableaux.
+| Méthode                             | Pan 180° | Pan 360° | Objet 180° | Objet 360° | Rotation 180° | Rotation 360° | s par image |
+| ----------------------------------- | -------- | -------- | ---------- | ---------- | ------------- | ------------- | ----------- |
+| Aucun flou                          | 16,7     | 16,1     | 34,1       | 31,0       | 20,2          | 18,9          | 0           |
+| Flou vectoriel seul                 | 35,4     | 34,8     | 32,6       | 30,9       | 36,3          | 36,2          | 0,2         |
+| 8 sous-images seules                | 33,0     | 35,0     | 38,3       | 38,2       | 32,0          | 35,2          | 0,9         |
+| 8 sous-images, somme en sRGB        | 25,5     | 25,1     | 37,0       | 35,6       | 28,3          | 28,6          | 0,9         |
+| 4 sous-images sans étalement        | 24,8     | 24,9     | 38,0       | 37,1       | 28,3          | 28,6          | 0,5         |
+| **Mélange, 4 sous-images (Rapide)** | 34,9     | 36,3     | 36,4       | 35,8       | 34,9          | 36,1          | 0,45        |
+| **Mélange, 8 sous-images (Fine)**   | 35,0     | 36,4     | 37,4       | 37,3       | 33,5          | 36,3          | 0,95        |
+
+Ce qu'on en tire :
+
+- Le flou vectoriel seul est le meilleur quand tout bouge d'un bloc, mais **pire que pas de flou** dès qu'un
+  objet passe devant le décor (traînée absente, halo) : inutilisable seul.
+- Les sous-images seules sont justes aux occultations mais perdent 1 à 4 dB sur les mouvements d'ensemble
+  (petites erreurs de RIFE sur les détails fins).
+- Le mélange garde le meilleur des deux : moyenne de 36,0 dB sur les six cas (Fine) contre 35,3 (sous-images
+  seules) et 34,4 (flou vectoriel seul).
+- Sans étalement, 4 sous-images laissent des marches (−10 dB sur le panoramique) ; la somme en sRGB éteint les
+  lumières (−7 à −10 dB) : les deux sont gardés.
+- 2 sous-images (Rapide envisagé) : 33,9 dB sur l'objet à 180°, sous l'image nette. Rapide = 4.
+
+TEMPS1080
+
+Planches de contrôle dans `bench/controle/` (`<plan>-<angle>.jpg`) : le même détail de l'image 6, de gauche à
+droite : image nette, référence, puis les neuf méthodes dans l'ordre de `bench/RESULTS.md`.
+
+Limites de la mesure : plans synthétiques (pas de bruit de capteur ni de compression), un seul GPU, PSNR
+seulement (pas de mesure perceptive). Aucun clip réel de jeu ou de téléphone mesuré.
 
 ## Modèle
 
