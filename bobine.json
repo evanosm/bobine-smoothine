@@ -49,7 +49,7 @@
           "fr": "Qualité : rapide ou fine",
           "en": "Quality: rapide (fast) or fine"
         },
-        "default": "fine",
+        "default": "rapide",
         "choices": ["rapide", "fine"]
       }
     ],

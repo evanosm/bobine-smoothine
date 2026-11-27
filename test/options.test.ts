@@ -77,12 +77,12 @@ describe("réglages", () => {
     expect(presetOf({ angle: 270, quality: "fine" })).toBeNull();
   });
 
-  it("lit les choix de « Mes extensions », cinéma et qualité fine par défaut", () => {
-    expect(settingsOf({ preset: "léger", quality: "rapide" })).toEqual({
+  it("lit les choix de « Mes extensions », cinéma et qualité rapide par défaut", () => {
+    expect(settingsOf({ preset: "léger", quality: "fine" })).toEqual({
       preset: "light",
-      quality: "fast",
+      quality: "fine",
     });
-    expect(settingsOf({})).toEqual({ preset: "cinema", quality: "fine" });
+    expect(settingsOf({})).toEqual({ preset: "cinema", quality: "fast" });
   });
 
   it("range l'angle au pas de 15°, entre 15 et 720", () => {

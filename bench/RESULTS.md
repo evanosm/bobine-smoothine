@@ -95,3 +95,35 @@ Méthodes « Mélange » = méthode livrée (seuils par défaut 0,03 et 0,12) ; 
 | Mélange, 4 sous-images             | 36.06           | 31.28                       | 0.45        |
 | Mélange, 8 sous-images             | 36.25           | 31.47                       | 0.97        |
 | Mélange, 8 sous-images, seuils bas | 35.77           | 30.98                       | 0.86        |
+
+En 1920 × 1080 (même panoramique, pour le temps de calcul à la taille d'usage) :
+
+### pan1080, 180° (53 % de l'image bouge)
+
+| Méthode                            | PSNR image (dB) | PSNR zones qui bougent (dB) | s par image |
+| ---------------------------------- | --------------- | --------------------------- | ----------- |
+| Aucun flou (image nette)           | 14.18           | 11.27                       | 0           |
+| Flou vectoriel seul                | 33.63           | 30.73                       | 0.37        |
+| 4 sous-images sans étalement       | 22.95           | 20.04                       | 0.90        |
+| 4 sous-images étalées              | 30.68           | 27.79                       | 0.82        |
+| 8 sous-images étalées              | 30.62           | 27.73                       | 3.71        |
+| 8 sous-images, somme en sRGB       | 23.03           | 20.12                       | 3.47        |
+| Mélange, 2 sous-images             | 33.24           | 30.33                       | 0.47        |
+| Mélange, 4 sous-images             | 33.15           | 30.24                       | 0.92        |
+| Mélange, 8 sous-images             | 32.86           | 29.95                       | 4.45        |
+| Mélange, 8 sous-images, seuils bas | 31.34           | 28.43                       | 4.98        |
+
+### pan1080, 360° (59 % de l'image bouge)
+
+| Méthode                            | PSNR image (dB) | PSNR zones qui bougent (dB) | s par image |
+| ---------------------------------- | --------------- | --------------------------- | ----------- |
+| Aucun flou (image nette)           | 13.58           | 11.20                       | 0           |
+| Flou vectoriel seul                | 33.63           | 31.26                       | 0.38        |
+| 4 sous-images sans étalement       | 22.40           | 20.02                       | 0.81        |
+| 4 sous-images étalées              | 33.16           | 30.79                       | 0.80        |
+| 8 sous-images étalées              | 32.83           | 30.46                       | 2.80        |
+| 8 sous-images, somme en sRGB       | 22.73           | 20.35                       | 3.54        |
+| Mélange, 2 sous-images             | 34.15           | 31.78                       | 0.48        |
+| Mélange, 4 sous-images             | 34.29           | 31.92                       | 0.84        |
+| Mélange, 8 sous-images             | 34.33           | 31.95                       | 3.60        |
+| Mélange, 8 sous-images, seuils bas | 34.02           | 31.64                       | 3.68        |

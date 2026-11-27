@@ -114,7 +114,7 @@ export function settingsOf(values: Record<string, unknown>): {
   quality: Quality;
 } {
   const preset = values.preset === "léger" ? "light" : values.preset === "edit" ? "edit" : "cinema";
-  return { preset, quality: values.quality === "rapide" ? "fast" : "fine" };
+  return { preset, quality: values.quality === "fine" ? "fine" : "fast" };
 }
 
 /** Réglages de départ : ceux de « Mes extensions ». */

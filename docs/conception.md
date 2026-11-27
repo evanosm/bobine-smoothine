@@ -64,8 +64,9 @@ objet qui passe devant le décor ; le mélange garde le meilleur des deux.
 - **Obturateur** : de 15° à 720° au pas de 15°. L'angle se rapporte aux images de la **séquence** et suit la
   vitesse du clip : un clip accéléré ×2 bouge deux fois plus à l'écran, sa traînée double. Plafonné à quatre
   images du média (au-delà, les lots n'en transmettent pas assez) ; le panneau le dit.
-- **Qualité** : Rapide ou Fine, le nombre de sous-images par demi-image d'obturateur (voir README), qui suit
-  la longueur de l'obturateur pour garder le même écart entre deux sous-images.
+- **Qualité** : Rapide (par défaut, 4 sous-images par demi-image d'obturateur, 0,9 s par image en 1080p sur
+  M1 Pro) ou Fine (8, 4,5 s, +1 dB sur un objet rapide devant un décor). Le nombre suit la longueur de
+  l'obturateur pour garder le même écart entre deux sous-images.
 
 ## Limites
 

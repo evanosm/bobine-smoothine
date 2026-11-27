@@ -89,7 +89,7 @@ type Current = { found: Found; media: Media; facts: Facts };
 let project: Project | null = null;
 let selection: Selection = { clips: [], playhead: 0 };
 let current: Current | null = null;
-let options: Options = { angle: 180, quality: "fine" };
+let options: Options = { angle: 180, quality: "fast" };
 let busy = false;
 let job: Job | null = null;
 
