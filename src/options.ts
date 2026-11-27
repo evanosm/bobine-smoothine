@@ -1,0 +1,197 @@
+// Réglages d'un rendu, préréglages et descriptif du résultat (fonctions pures, testées). Une même
+// forme sert à la commande (réglages de « Mes extensions ») et au panneau (clip sélectionné).
+import type { Clip, MediaInfo, Rational, Sequence } from "@bobine/plugin-sdk";
+import { fpsOf, frameSize, seconds } from "./model";
+
+export type Quality = "fast" | "fine";
+export const QUALITIES: Quality[] = ["fast", "fine"];
+
+export type Options = {
+  /** Angle d'obturateur en degrés : 180 = ouvert la moitié de chaque image de la séquence. */
+  angle: number;
+  quality: Quality;
+};
+
+export const MIN_ANGLE = 15;
+export const MAX_ANGLE = 720;
+/** Obturateur le plus long accepté par le programme natif, en images du média. */
+export const MAX_SHUTTER_FRAMES = 4;
+/** Sous-images au plus par image (plafond du programme natif). */
+export const MAX_SAMPLES = 32;
+/**
+ * Sous-images par demi-image du média (180° à vitesse 1) : le nombre suit la longueur de
+ * l'obturateur, pour que l'écart entre deux sous-images reste le même. Choisi d'après les mesures
+ * (README, « Mesures ») : au-delà de 8, l'écart à une vraie pose longue ne baisse presque plus.
+ */
+export const SAMPLES_PER_HALF_FRAME: Record<Quality, number> = { fast: 2, fine: 8 };
+
+export type PresetId = "light" | "cinema" | "edit";
+export const PRESETS: { id: PresetId; angle: number }[] = [
+  { id: "light", angle: 90 },
+  { id: "cinema", angle: 180 },
+  { id: "edit", angle: 360 },
+];
+
+/** Le préréglage de cet angle, sinon `null` (réglage libre). */
+export function presetOf(o: Options): PresetId | null {
+  return PRESETS.find((p) => p.angle === o.angle)?.id ?? null;
+}
+
+/** Ce qui compte du clip et de sa séquence pour proposer et décrire un rendu. */
+export type Facts = {
+  /** Cadence du média (fraction et nombre). */
+  rate: Rational;
+  fps: number;
+  /** Taille des images demandées à Bobine. */
+  frame: { width: number; height: number };
+  /** Cadence de la séquence : l'obturateur se règle sur ses images. */
+  sequenceFps: number;
+  /** Vitesse du clip : un clip accéléré bouge plus vite à l'écran, son flou s'allonge. */
+  speed: number;
+  /** Durée du clip sur la timeline et durée du média qu'il lit (vitesse comprise), en secondes. */
+  clipSeconds: number;
+  sourceSeconds: number;
+};
+
+export function factsOf(clip: Clip, info: MediaInfo, sequence: Sequence): Facts {
+  const speed = clip.props.speed?.rate ?? 1;
+  const clipSeconds = seconds(clip.duration);
+  return {
+    rate: info.fps,
+    fps: fpsOf(info.fps) || 30,
+    frame: frameSize(info),
+    sequenceFps: fpsOf(sequence.fps) || 30,
+    speed: Math.abs(speed) || 1,
+    clipSeconds,
+    sourceSeconds: clipSeconds * Math.abs(speed || 1),
+  };
+}
+
+/**
+ * Obturateur en secondes du média : `angle` / 360 d'une image de la séquence, multiplié par la
+ * vitesse du clip. Plafonné à `MAX_SHUTTER_FRAMES` images du média (`capped`, et l'angle obtenu).
+ */
+export function shutterOf(
+  o: Options,
+  facts: Facts,
+): { seconds: number; frames: number; capped: boolean; angle: number } {
+  const wanted = ((o.angle / 360) * facts.speed) / facts.sequenceFps;
+  const max = MAX_SHUTTER_FRAMES / facts.fps;
+  const value = Math.min(wanted, max);
+  return {
+    seconds: value,
+    frames: value * facts.fps,
+    capped: wanted > max + 1e-9,
+    angle: Math.round(((value * facts.sequenceFps) / facts.speed) * 360),
+  };
+}
+
+/** Sous-images par image : `SAMPLES_PER_HALF_FRAME` par demi-image d'obturateur, de 1 à 32. */
+export function samplesOf(o: Options, facts: Facts): number {
+  const { frames } = shutterOf(o, facts);
+  const n = Math.ceil(SAMPLES_PER_HALF_FRAME[o.quality] * (frames / 0.5) - 1e-9);
+  return Math.min(MAX_SAMPLES, Math.max(1, n));
+}
+
+/** Calculs de RIFE par image : ses sous-images, plus le mouvement de chaque paire d'images. */
+export function passesPerFrame(o: Options, facts: Facts): number {
+  return samplesOf(o, facts) + Math.max(1, Math.ceil(shutterOf(o, facts).frames));
+}
+
+/** Ce que donnera le rendu : images lues (et rendues, une pour une), calculs de RIFE. */
+export function outcome(o: Options, facts: Facts): { frames: number; passes: number } {
+  const frames = Math.max(1, Math.round(facts.sourceSeconds * facts.fps));
+  return { frames, passes: frames * passesPerFrame(o, facts) };
+}
+
+/**
+ * Réglages de « Mes extensions » : les choix y sont affichés tels quels (pas de libellé traduit),
+ * d'où des valeurs en français.
+ */
+export function settingsOf(values: Record<string, unknown>): {
+  preset: PresetId;
+  quality: Quality;
+} {
+  const preset = values.preset === "léger" ? "light" : values.preset === "edit" ? "edit" : "cinema";
+  return { preset, quality: values.quality === "rapide" ? "fast" : "fine" };
+}
+
+/** Réglages de départ : ceux de « Mes extensions ». */
+export function initialOptions(settings: { preset: PresetId; quality: Quality }): Options {
+  const preset = PRESETS.find((p) => p.id === settings.preset) ?? PRESETS[1];
+  return { angle: preset?.angle ?? 180, quality: settings.quality };
+}
+
+/** Angle au pas de 15°, entre 15 et 720. */
+export function clampAngle(value: number): number {
+  const step = Math.round(value / 15) * 15;
+  return Math.min(MAX_ANGLE, Math.max(MIN_ANGLE, Number.isFinite(step) ? step : 180));
+}
+
+/** Le rendu en cours, tel que les panneaux le montrent (même sans clip sélectionné). */
+export type Job = {
+  /** Clip rendu et nom de son fichier. */
+  clip: string;
+  name: string;
+  /** Ce que fait le rendu (« Flou de bougé à 180° »). */
+  label: string;
+  /** 0 à 1 ; `null` tant que le calcul n'a pas commencé (mesure du GPU, chargement du modèle). */
+  progress: number | null;
+  /** Début (millisecondes, horloge du plugin) : le panneau en tire le temps restant. */
+  started: number;
+  /** Annulation demandée, en attente de l'arrêt du programme natif. */
+  cancelling: boolean;
+};
+
+/** Messages entre le panneau et la logique (`bobine.post`). */
+export type PanelMessage =
+  | { type: "hello" }
+  | { type: "run"; clip: string; options: Options }
+  | { type: "cancel" }
+  | { type: "status"; busy: boolean; job: Job | null };
+
+export function asPanelMessage(data: unknown): PanelMessage | null {
+  if (typeof data !== "object" || data === null) return null;
+  const m = data as Record<string, unknown>;
+  if (m.type === "hello") return { type: "hello" };
+  if (m.type === "cancel") return { type: "cancel" };
+  if (m.type === "status" && typeof m.busy === "boolean") {
+    return { type: "status", busy: m.busy, job: isJob(m.job) ? m.job : null };
+  }
+  if (m.type === "run" && typeof m.clip === "string" && isOptions(m.options)) {
+    return { type: "run", clip: m.clip, options: m.options };
+  }
+  return null;
+}
+
+function isJob(value: unknown): value is Job {
+  if (typeof value !== "object" || value === null) return false;
+  const j = value as Record<string, unknown>;
+  return (
+    typeof j.clip === "string" &&
+    typeof j.name === "string" &&
+    typeof j.label === "string" &&
+    (j.progress === null || (typeof j.progress === "number" && Number.isFinite(j.progress))) &&
+    typeof j.started === "number" &&
+    typeof j.cancelling === "boolean"
+  );
+}
+
+function isOptions(value: unknown): value is Options {
+  if (typeof value !== "object" || value === null) return false;
+  const o = value as Record<string, unknown>;
+  return (
+    typeof o.angle === "number" &&
+    Number.isFinite(o.angle) &&
+    o.angle >= MIN_ANGLE &&
+    o.angle <= MAX_ANGLE &&
+    QUALITIES.includes(o.quality as Quality)
+  );
+}
+
+/** Temps restant (secondes) d'après le temps écoulé et la progression ; `null` trop tôt pour le dire. */
+export function remaining(job: Job, now: number): number | null {
+  if (job.progress === null || job.progress < 0.02) return null;
+  const elapsed = (now - job.started) / 1000;
+  return (elapsed * (1 - job.progress)) / job.progress;
+}

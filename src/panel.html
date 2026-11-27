@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Smoothine</title>
+    <link rel="stylesheet" href="panel.css" />
+    <script src="panel.js" defer></script>
+  </head>
+  <body>
+    <main class="panel" id="panel" data-state="empty">
+      <section class="job" id="job" aria-labelledby="job-title" hidden>
+        <div class="job-head">
+          <h2 class="job-title" id="job-title">En cours</h2>
+          <button class="ghost" id="job-cancel" type="button">Annuler</button>
+        </div>
+        <p class="job-name" id="job-name"></p>
+        <div
+          class="job-bar"
+          id="job-bar"
+          role="progressbar"
+          aria-labelledby="job-title"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span class="job-fill" id="job-fill"></span>
+        </div>
+        <p class="job-status" id="job-status" aria-live="polite"></p>
+      </section>
+
+      <section class="clip" aria-live="polite">
+        <figure class="frame">
+          <canvas id="thumb" aria-hidden="true"></canvas>
+          <figcaption class="frame-note" id="note"></figcaption>
+        </figure>
+        <p class="clip-name" id="name"></p>
+        <p class="clip-meta" id="meta"></p>
+      </section>
+
+      <form class="form" id="form" novalidate>
+        <fieldset class="segments" id="presets"></fieldset>
+        <div class="row">
+          <label class="label" for="angle" id="angle-label">Obturateur</label>
+          <span class="slider">
+            <input id="angle" type="range" min="15" max="720" step="15" />
+            <output class="value" id="angle-value" for="angle"></output>
+          </span>
+        </div>
+        <div class="row">
+          <span class="label" id="quality-label">Qualité</span>
+          <fieldset class="segments small" id="quality" aria-labelledby="quality-label"></fieldset>
+        </div>
+      </form>
+
+      <footer class="run">
+        <p class="summary" id="summary"></p>
+        <p class="hint" id="hint"></p>
+        <button class="primary" id="run" type="button"></button>
+      </footer>
+    </main>
+  </body>
+</html>

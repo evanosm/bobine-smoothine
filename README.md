@@ -1,0 +1,108 @@
+# Smoothine
+
+Plugin maison de [Bobine](https://genez.app/bobine) : ajoute à un clip vidéo un flou de bougé réaliste, guidé
+par le mouvement de chaque pixel, pour les edits, le jeu vidéo et le motion design. Le calcul tourne sur le GPU
+de la machine, sans réseau. Le résultat est un nouveau média, proposé avant d'être appliqué ; l'original reste
+dans le projet.
+
+Licence MIT. Gratuit. Bobine 0.4.3 ou plus (`media.frames` avec `every_frame`, `media.encode` avec `frames`,
+`ReplaceClipMedia` ; panneau : `selection`, `media.thumbnail`, `plugin.post`, `native.stop`).
+
+Conception, méthode retenue et limites : [`docs/conception.md`](docs/conception.md).
+
+## Ce que voit l'utilisateur
+
+Une commande, **Ajouter un flou de bougé**, dans le menu du clip et le menu Plugins : elle prend le clip vidéo
+sélectionné, sinon celui sous la tête de lecture, avec les réglages de « Mes extensions » (flou `léger`,
+`cinéma` ou `edit` ; qualité `rapide` ou `fine`).
+
+**Panneau Smoothine** (onglet de la bibliothèque) : il agit sur le clip vidéo sélectionné ; sans sélection, il
+affiche « Sélectionner un clip ». De haut en bas : l'image du clip sous la tête de lecture, son nom et ses
+faits ; trois préréglages (Léger 90°, Cinéma 180°, Edit 360°) ; l'obturateur (curseur de 15° à 720°) ; la
+qualité (Rapide, Fine) ; le nombre d'images et le temps mesuré sur le GPU ; le bouton « Ajouter le flou ». Pas
+de texte d'aide permanent : la seule remarque possible dit que l'obturateur a été plafonné (clip très
+accéléré).
+
+L'angle se rapporte aux images de la séquence et suit la vitesse du clip : à 180°, un clip accéléré ×2 a une
+traînée deux fois plus longue, comme une caméra qui aurait filmé ce mouvement plus rapide. Plafond : quatre
+images du média.
+
+Le rendu part dans la logique du plugin (`bobine.post`) et continue si le panneau se ferme. Sa carte « En
+cours », en haut du panneau même sans sélection, montre le clip, la progression, le temps restant et le bouton
+Annuler (le rendu s'arrête à l'étape suivante, le calcul natif tout de suite par `native.stop`, le fichier
+partiel est supprimé). À la fin, une proposition « Remplacer le média du clip » : Appliquer ou Annuler. Disque
+plein : refus avant de commencer (`disk_full` de `media.encode.begin`), avec la place nécessaire.
+
+## Comment ça marche
+
+```
+plugin (iframe)                         Bobine                          programme natif (Rust, wgpu)
+native.call("estimate")  ────────────────────────────────────────────▶  mesure une sous-image sur ce GPU
+pour chaque lot (≤ 384 Mo d'images, 12 reprises du précédent) :
+  media.frames(every_frame, rgba) ─────▶ frames-<n>.raw/json
+  (premier lot) media.encode.begin ────▶ session ProRes, taille des images reçues (côtés pairs)
+  native.call("blur") ─────────────────────────────────────────────────▶ smoothine-<n>.raw (RGBA)
+  media.encode.append(raw) ────────────▶ encode, supprime raw
+media.encode.finish      ──────────────▶ import → { media }
+project.propose(ReplaceClipMedia { clip, media, source_in })
+```
+
+- Une image floutée par image du média, à la même cadence : la durée et la synchro du son ne bougent pas.
+- `blur` reçoit l'obturateur en secondes du média (`angle / 360 × vitesse du clip / cadence de la séquence`)
+  et le nombre de sous-images. Hors dernier appel, les dernières images attendent l'appel suivant (leur
+  obturateur déborde) ; les 12 images d'avant `first` servent aux sous-images d'avant.
+- Appels au programme natif : ~45 s de calcul et 256 Mo écrits au plus chacun (le délai de Bobine est 10 min).
+
+### Programme natif (`worker/`)
+
+Protocole 1 des programmes natifs de Bobine (lignes JSON, `--bobine-worker 1`, seul `BOBINE_WORK_DIR` dans
+l'environnement). Méthodes `ping`, `info`, `estimate`, `blur` (détail dans `worker/src/protocol.rs`). Le modèle
+est lu dans `models/` du paquet, à côté de `bin/`.
+
+- `shutter.rs` : instants des sous-images (centrés sur l'image), paires qui les encadrent, coupes et bords.
+- `rife.rs`, `gpu.rs` et la plupart des shaders viennent de Scaline (RIFE 4.25 en WGSL, vérifié contre
+  PyTorch). Différence : l'image est complétée en répétant son bord, pas en noir (sinon des franges sombres
+  apparaissent aux bords dans un panoramique).
+- `shaders/gather.wgsl` : ajoute une sous-image à l'accumulateur (f32, lumière linéaire), étalée le long du
+  mouvement de la paire (flux de RIFE à mi-chemin), l'image source reprise là où rien ne bouge.
+- `shaders/develop.wgsl` : mélange sous-images et flou vectoriel, retour en sRGB.
+
+## Mesures
+
+`scripts/bench.sh` fabrique trois plans à 1 920 im./s avec FFmpeg (ensemble de Mandelbrot : détails très fins
+et aplats ; mire `testsrc2` pour l'interface), garde une image sur 64 (30 im./s) et prend pour référence la
+vraie pose longue : la moyenne, en lumière linéaire, des images rapides pendant l'ouverture. Écart à la
+référence en PSNR (dB, plus haut = plus proche), moyenne des images 1 à 10, sur toute l'image et sur les zones
+qui bougent. Apple M1 Pro (Metal, f16), le 2026-11-27.
+
+RESULTATS
+
+Planches de contrôle dans `bench/controle/` (`<plan>-<angle>.png`) : le même détail de l'image 6, de gauche à
+droite : image nette, référence, puis les méthodes dans l'ordre des tableaux.
+
+## Modèle
+
+`rife-4.25.safetensors` (11 Mo) : le fichier de Scaline, publié dans la release
+[`modeles-1`](https://github.com/evanosm/bobine-scaline/releases/tag/modeles-1) de son dépôt, somme dans
+`models/SHA256SUMS`. Origine : [Practical-RIFE](https://github.com/hzwer/Practical-RIFE) 4.25. Licence MIT
+(code et poids) ; zone grise du jeu d'entraînement Vimeo-90K notée dans `THIRD_PARTY_NOTICES.md`.
+
+## Développer
+
+```sh
+scripts/fetch-models.sh   # modèle (release modeles-1 de Scaline), somme vérifiée
+pnpm install              # SDK pris dans ../bobine-plugin-sdk
+pnpm lint && pnpm typecheck && pnpm test
+cd worker && cargo test   # GPU requis pour les calculs (sautés sinon)
+CARGO_TARGET_DIR=/tmp/smoothine-target pnpm build   # package/ : JS, modèle, programme de cette machine
+pnpm check                # mêmes règles que Bobine
+scripts/bench.sh          # mesures (ffmpeg ; ~15 Go dans bench/work/, hors git)
+```
+
+Ne jamais compiler dans `package/` : un `target/` y dépasse les plafonds d'un paquet. Essai dans Bobine : source
+« dev » pointant sur `package/` (`extensions.json`), Bobine 0.4.3 ou plus.
+
+CI (`.github/workflows/ci.yml`, à chaque push, Ubuntu seulement) : clippy, tests du programme natif sur
+lavapipe, Biome, typecheck, tests du plugin, `bobine-plugin check`. Au tag `v<version>` (`release.yml`) :
+programme compilé et testé sur les quatre plateformes, un paquet `.bobine-ext` (< 50 Mo, vérifié) joint à la
+release. Publication sur la marketplace : manuelle, compte admin.

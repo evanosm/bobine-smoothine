@@ -1,0 +1,328 @@
+// Panneau de Smoothine (onglet de la bibliothèque) : le clip vidéo SÉLECTIONNÉ (image sous la tête
+// de lecture, nom, faits), trois préréglages, l'angle d'obturateur et la qualité, puis le nombre
+// d'images et le temps mesuré sur le GPU. « Ajouter le flou » envoie le rendu à la logique
+// (`bobine.post`), qui le mène même si le panneau se ferme ; la carte « En cours » le suit et
+// l'annule, même sans clip sélectionné.
+import {
+  activeSequence,
+  applyTheme,
+  bobine,
+  type Project,
+  type Selection,
+} from "@bobine/plugin-sdk";
+import { formatCount, formatDuration, formatNumber, LANG, say, type TextKey } from "./i18n";
+import { type Found, fileName, type Media, mediaOf, mediaTimeAt, selectedVideo } from "./model";
+import {
+  asPanelMessage,
+  clampAngle,
+  type Facts,
+  factsOf,
+  initialOptions,
+  type Job,
+  type Options,
+  outcome,
+  PRESETS,
+  type PresetId,
+  passesPerFrame,
+  presetOf,
+  QUALITIES,
+  type Quality,
+  remaining,
+  settingsOf,
+  shutterOf,
+} from "./options";
+import type { Estimate } from "./render";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const panel = $<HTMLElement>("panel");
+document.documentElement.lang = LANG;
+
+// ── Textes fixes ─────────────────────────────────────────────────────────────────────────────
+const LABELS: [string, TextKey][] = [
+  ["angle-label", "fieldShutter"],
+  ["quality-label", "fieldQuality"],
+  ["job-title", "jobTitle"],
+  ["job-cancel", "jobCancel"],
+  ["run", "run"],
+];
+for (const [id, key] of LABELS) $(id).textContent = say(key);
+
+const PRESET_TEXT: Record<PresetId, TextKey> = {
+  light: "presetLight",
+  cinema: "presetCinema",
+  edit: "presetEdit",
+};
+const QUALITY_TEXT: Record<Quality, TextKey> = { fast: "qualityFast", fine: "qualityFine" };
+
+const angleEl = $<HTMLInputElement>("angle");
+const runEl = $<HTMLButtonElement>("run");
+const hintEl = $<HTMLElement>("hint");
+const canvas = $<HTMLCanvasElement>("thumb");
+
+/** Boutons à bascule d'un groupe (un seul enfoncé) ; `choose` reçoit la valeur cliquée. */
+function segments<T extends string>(
+  id: string,
+  items: { value: T; label: string }[],
+  choose: (value: T) => void,
+): Map<T, HTMLButtonElement> {
+  const buttons = new Map<T, HTMLButtonElement>();
+  $(id).replaceChildren(
+    ...items.map((item) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = item.label;
+      b.addEventListener("click", () => choose(item.value));
+      buttons.set(item.value, b);
+      return b;
+    }),
+  );
+  return buttons;
+}
+
+function press<T>(buttons: Map<T, HTMLButtonElement>, value: T | null): void {
+  for (const [v, b] of buttons) b.setAttribute("aria-pressed", String(v === value));
+}
+
+// ── État ─────────────────────────────────────────────────────────────────────────────────────
+type Current = { found: Found; media: Media; facts: Facts };
+
+let project: Project | null = null;
+let selection: Selection = { clips: [], playhead: 0 };
+let current: Current | null = null;
+let options: Options = { angle: 180, quality: "fine" };
+let busy = false;
+let job: Job | null = null;
+
+const presetButtons = segments(
+  "presets",
+  PRESETS.map((p) => ({ value: p.id, label: say(PRESET_TEXT[p.id]) })),
+  (id) => change({ ...options, angle: PRESETS.find((p) => p.id === id)?.angle ?? 180 }),
+);
+const qualityButtons = segments(
+  "quality",
+  QUALITIES.map((q) => ({ value: q, label: say(QUALITY_TEXT[q]) })),
+  (quality) => change({ ...options, quality }),
+);
+
+/** Le clip vidéo sélectionné ; sans sélection, le panneau le demande (pas de repli). */
+function pick(): Current | { reason: TextKey } {
+  const sequence = activeSequence(project);
+  if (!project || !sequence) return { reason: "panelEmpty" };
+  const found = selectedVideo(sequence, selection.clips);
+  if (!found) return { reason: "panelEmpty" };
+  const media = mediaOf(project, found.clip);
+  if (!media) return { reason: "panelNotReady" };
+  if (media.info.kind !== "video") return { reason: "notVideo" };
+  return { found, media, facts: factsOf(found.clip, media.info, sequence) };
+}
+
+function update(): void {
+  const found = pick();
+  const note = $<HTMLElement>("note");
+  if ("reason" in found) {
+    current = null;
+    panel.dataset.state = "empty";
+    note.textContent = say(found.reason);
+    canvas.classList.remove("shown");
+    lastThumb = "";
+  } else {
+    const changed = current?.found.clip.id !== found.found.clip.id;
+    current = found;
+    panel.dataset.state = "clip";
+    note.textContent = "";
+    const name = fileName(found.media.path) || found.found.clip.id;
+    const nameEl = $<HTMLElement>("name");
+    nameEl.textContent = name;
+    nameEl.title = name;
+    $("meta").textContent = say("clipMeta", {
+      size: `${found.media.info.width} × ${found.media.info.height}`,
+      fps: formatNumber(found.facts.fps),
+      duration: formatNumber(found.facts.clipSeconds, 1),
+    });
+    // Autre clip : on le montre depuis le haut (son image, puis ses réglages).
+    if (changed) window.scrollTo(0, 0);
+    scheduleThumb();
+  }
+  draw();
+}
+
+// ── Image du clip ────────────────────────────────────────────────────────────────────────────
+let lastThumb = "";
+let thumbTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Image sous la tête de lecture (ou au milieu du clip), demandée après 200 ms de calme. */
+function scheduleThumb(): void {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => void loadThumb(), 200);
+}
+
+async function loadThumb(): Promise<void> {
+  if (!current) return;
+  const media = current.media.id;
+  // Un dixième de seconde près : le cache de vignettes de Bobine travaille au même pas.
+  const time = Math.round(mediaTimeAt(current.found.clip, selection.playhead) * 10) / 10;
+  const key = `${media}@${time}`;
+  if (key === lastThumb) return;
+  lastThumb = key;
+  try {
+    const thumb = await bobine.media.thumbnail({ media, time, height: 256 });
+    if (key !== lastThumb) return;
+    const bytes = Uint8ClampedArray.from(atob(thumb.rgba_base64), (c) => c.charCodeAt(0));
+    canvas.width = thumb.width;
+    canvas.height = thumb.height;
+    canvas.getContext("2d")?.putImageData(new ImageData(bytes, thumb.width, thumb.height), 0, 0);
+    canvas.classList.add("shown");
+  } catch {
+    // Pas d'image (média absent, analyse en cours) : le cadre reste vide.
+    canvas.classList.remove("shown");
+  }
+}
+
+// ── Temps estimé : une mesure par taille d'image, gardée ─────────────────────────────────────
+const measures = new Map<string, Estimate | "pending">();
+let measureTimer: ReturnType<typeof setTimeout> | undefined;
+
+const measureKey = (facts: Facts) => `${facts.frame.width}x${facts.frame.height}`;
+
+/** Mesure le GPU quand le panneau en a besoin (jamais pendant un rendu : un appel à la fois). */
+function scheduleMeasure(): void {
+  clearTimeout(measureTimer);
+  if (!current || busy) return;
+  const facts = current.facts;
+  const key = measureKey(facts);
+  if (measures.has(key)) return;
+  measureTimer = setTimeout(() => {
+    measures.set(key, "pending");
+    bobine.native
+      .call<Estimate>(
+        "estimate",
+        { width: facts.frame.width, height: facts.frame.height },
+        { timeout: 120 },
+      )
+      .then((estimate) => measures.set(key, estimate))
+      .catch(() => measures.delete(key))
+      .finally(draw);
+  }, 600);
+}
+
+// ── Dessin ───────────────────────────────────────────────────────────────────────────────────
+function draw(): void {
+  drawJob();
+  const c = current;
+  press(presetButtons, presetOf(options));
+  press(qualityButtons, options.quality);
+  if (document.activeElement !== angleEl) angleEl.value = String(options.angle);
+  $("angle-value").textContent = `${options.angle}°`;
+  if (!c) return;
+  const facts = c.facts;
+  const shutter = shutterOf(options, facts);
+  const { frames } = outcome(options, facts);
+  const count = formatCount(frames);
+  const measure = measures.get(measureKey(facts));
+  $("summary").textContent =
+    measure === undefined || measure === "pending"
+      ? say("summaryMeasuring", { frames: count })
+      : say("summary", {
+          frames: count,
+          time: formatDuration(
+            frames * passesPerFrame(options, facts) * measure.seconds_per_sample,
+          ),
+        });
+  // Seule remarque : l'obturateur plafonné (clip très accéléré), sinon rien.
+  hintEl.textContent = busy
+    ? say("running")
+    : shutter.capped
+      ? say("capped", { angle: shutter.angle })
+      : "";
+  runEl.disabled = busy;
+  scheduleMeasure();
+}
+
+function change(next: Options): void {
+  options = next;
+  draw();
+}
+
+angleEl.addEventListener("input", () => {
+  const value = angleEl.valueAsNumber;
+  if (Number.isFinite(value)) change({ ...options, angle: clampAngle(value) });
+});
+$("form").addEventListener("submit", (e) => e.preventDefault());
+
+runEl.addEventListener("click", () => {
+  if (!current || busy) return;
+  bobine.post({ type: "run", clip: current.found.clip.id, options }).catch(() => {
+    // Bobine antérieure à 0.4.2 : pas de messages entre panneau et logique.
+    hintEl.textContent = say("hintOldBobine");
+  });
+});
+
+// ── Rendu en cours ───────────────────────────────────────────────────────────────────────────
+const jobEl = $<HTMLElement>("job");
+const jobBar = $<HTMLElement>("job-bar");
+const jobCancel = $<HTMLButtonElement>("job-cancel");
+let jobTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Carte du rendu en cours, même sans clip sélectionné ; le temps restant suit chaque seconde. */
+function drawJob(): void {
+  jobEl.hidden = job === null;
+  clearInterval(jobTimer);
+  if (!job) return;
+  jobTimer = setInterval(drawJob, 1000);
+  const name = $<HTMLElement>("job-name");
+  name.textContent = `${job.name} · ${job.label}`;
+  name.title = name.textContent;
+  const known = job.progress !== null;
+  jobBar.toggleAttribute("data-indeterminate", !known);
+  const percent = Math.round((job.progress ?? 0) * 100);
+  $("job-fill").style.transform = known ? `scaleX(${job.progress})` : "";
+  if (known) jobBar.setAttribute("aria-valuenow", String(percent));
+  else jobBar.removeAttribute("aria-valuenow");
+  const left = remaining(job, Date.now());
+  $("job-status").textContent = job.cancelling
+    ? say("jobCancelling")
+    : !known
+      ? say("jobPreparing")
+      : left === null
+        ? say("jobPercent", { percent })
+        : say("jobLeft", { percent, time: formatDuration(left) });
+  jobCancel.disabled = job.cancelling;
+}
+
+jobCancel.addEventListener("click", () => {
+  if (!job || job.cancelling) return;
+  job = { ...job, cancelling: true };
+  drawJob();
+  void bobine.post({ type: "cancel" }).catch(() => undefined);
+});
+
+// ── Événements de Bobine ─────────────────────────────────────────────────────────────────────
+bobine.on("theme", (theme) => applyTheme(theme));
+bobine.on("selection", (next) => {
+  selection = next;
+  update();
+});
+bobine.on("project", () => {
+  void bobine.project.get().then((p) => {
+    project = p;
+    update();
+  });
+});
+bobine.on("message", (data) => {
+  const message = asPanelMessage(data);
+  if (message?.type !== "status") return;
+  busy = message.busy;
+  job = message.job;
+  draw();
+});
+
+async function init(): Promise<void> {
+  applyTheme(await bobine.theme.get());
+  options = initialOptions(settingsOf(await bobine.settings.get()));
+  [project, selection] = await Promise.all([bobine.project.get(), bobine.selection.get()]);
+  update();
+  // La logique répond par son état (un rendu en cours ?).
+  await bobine.post({ type: "hello" });
+}
+
+void init();

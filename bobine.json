@@ -1,0 +1,75 @@
+{
+  "id": "genez.smoothine",
+  "kind": "plugin",
+  "name": {
+    "fr": "Smoothine",
+    "en": "Smoothine"
+  },
+  "description": {
+    "fr": "Ajoute à un clip vidéo un flou de bougé réaliste, guidé par le mouvement de chaque pixel (images intermédiaires RIFE, mélangées comme un obturateur ouvert). Pour les edits, le jeu vidéo et le motion design. Calcul sur le GPU de la machine, sans réseau. Le résultat est un nouveau média proposé avant d'être appliqué ; l'original reste dans le projet.",
+    "en": "Adds realistic motion blur to a video clip, guided by each pixel's motion (RIFE in-between frames, blended like an open shutter). For edits, gaming and motion design. Runs on this computer's GPU, offline. The result is a new media shown before it is applied; the original stays in the project."
+  },
+  "author": "Genez",
+  "icon": "assets/icon.svg",
+  "version": "1.0.0",
+  "api": "1",
+  "engines": {
+    "bobine": ">=0.4.3"
+  },
+  "permissions": ["project:read", "project:write", "media:frames", "native:worker"],
+  "contributes": {
+    "commands": [
+      {
+        "id": "blur",
+        "title": {
+          "fr": "Ajouter un flou de bougé",
+          "en": "Add motion blur"
+        }
+      }
+    ],
+    "menus": {
+      "plugins": ["blur"],
+      "clip": ["blur"]
+    },
+    "settings": [
+      {
+        "type": "choice",
+        "id": "preset",
+        "label": {
+          "fr": "Flou : léger (90°), cinéma (180°) ou edit (360°)",
+          "en": "Blur: léger (90°), cinéma (180°) or edit (360°)"
+        },
+        "default": "cinéma",
+        "choices": ["léger", "cinéma", "edit"]
+      },
+      {
+        "type": "choice",
+        "id": "quality",
+        "label": {
+          "fr": "Qualité : rapide ou fine",
+          "en": "Quality: rapide (fast) or fine"
+        },
+        "default": "fine",
+        "choices": ["rapide", "fine"]
+      }
+    ],
+    "panels": [
+      {
+        "id": "smoothine",
+        "title": {
+          "fr": "Smoothine",
+          "en": "Smoothine"
+        },
+        "where": "library"
+      }
+    ]
+  },
+  "main": "dist/main.js",
+  "native": {
+    "darwin-arm64": "bin/smoothine-worker-darwin-arm64",
+    "darwin-x64": "bin/smoothine-worker-darwin-x64",
+    "linux-x64": "bin/smoothine-worker-linux-x64",
+    "windows-x64": "bin/smoothine-worker-windows-x64.exe"
+  },
+  "ui": "dist/panel.html"
+}

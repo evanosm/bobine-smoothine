@@ -1,0 +1,10 @@
+node_modules/
+package/
+worker/target/
+*.bobine-ext
+.DS_Store
+# Poids : téléchargés par scripts/fetch-models.sh (sommes dans models/SHA256SUMS)
+models/*.safetensors
+# Mesures : plans de test et images lourdes (scripts/bench.sh) ; seules les planches de contrôle
+# légères (bench/controle/*.webp) et RESULTS.md sont suivies
+bench/work/
