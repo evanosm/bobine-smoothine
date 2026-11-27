@@ -5,8 +5,10 @@ par le mouvement de chaque pixel, pour les edits, le jeu vidéo et le motion des
 de la machine, sans réseau. Le résultat est un nouveau média, proposé avant d'être appliqué ; l'original reste
 dans le projet.
 
-Licence MIT. Gratuit. Bobine 0.4.3 ou plus (`media.frames` avec `every_frame`, `media.encode` avec `frames`,
-`ReplaceClipMedia` ; panneau : `selection`, `media.thumbnail`, `plugin.post`, `native.stop`).
+Licence MIT. Gratuit. Bobine 0.4.3 ou plus (`media.frames` avec `every_frame`, `media.encode`, `ReplaceClipMedia` ;
+panneau : `selection`, `media.thumbnail`, `plugin.post`, `native.stop`). Avec Bobine 0.5, le nombre d'images passé à
+`media.encode.begin` (`frames`) fait refuser d'emblée un rendu sans place sur le disque ; la 0.4.3 l'ignore et le rendu
+s'arrête seulement quand l'écriture échoue.
 
 Conception, méthode retenue et limites : [`docs/conception.md`](docs/conception.md).
 

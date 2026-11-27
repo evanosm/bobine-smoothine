@@ -66,7 +66,7 @@ export function bobineHost(bobine: Bobine): Host {
     frames: (request) => bobine.media.frames(request),
     call: <T>(method: string, params: unknown, timeout: number) =>
       bobine.native.call<T>(method, params, { timeout }),
-    // `frames` n'est pas encore dans les types du SDK 0.3 ; Bobine 0.4.3+ le lit.
+    // `frames` : Bobine 0.5 refuse d'emblée un rendu sans place (`disk_full`), la 0.4.3 l'ignore.
     encodeBegin: (request) => bobine.media.encode.begin(request),
     encodeAppend: (request) => bobine.media.encode.append(request),
     encodeFinish: (request) => bobine.media.encode.finish(request),
