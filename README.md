@@ -101,11 +101,20 @@ Ce qu'on en tire :
   lumières (−7 à −10 dB) : les deux sont gardés.
 - 2 sous-images (Rapide envisagé) : 33,9 dB sur l'objet à 180°, sous l'image nette. Rapide = 4.
 
-Temps en 1920 × 1080 (panoramique, 180°) : **Rapide 0,9 s par image**, Fine 4,5 s (3,6 s à 360°), flou
-vectoriel seul 0,4 s. Soit environ 4 min 30 pour 10 s de vidéo à 30 im./s en Rapide, 20 min en Fine. Fine
-coûte quatre fois Rapide pour deux fois plus de sous-images (cause non trouvée, peut-être la mémoire du GPU :
-chaque calcul de RIFE alloue ses tenseurs) ; en 1080p elle ne gagne rien sur le panoramique. **Rapide est la
+Temps en 1920 × 1080 (panoramique, 180°, version 1.0.1) : **Rapide 0,68 s par image**, Fine 1,21 s, flou
+vectoriel seul 0,32 s. Soit environ 3 min 20 pour 10 s de vidéo à 30 im./s en Rapide, 6 min en Fine. En 1.0 :
+0,9 s et 4,5 s ; Fine coûtait quatre fois Rapide parce que chaque calcul de RIFE créait et remettait à zéro ses
+tampons : ils sont maintenant repris d'une réserve, et l'image d'avant est relue pendant que le GPU calcule la
+suivante (qualité identique au centième de dB). En 1080p, Fine ne gagne rien sur le panoramique. **Rapide est la
 qualité par défaut**, Fine sert aux objets rapides devant un décor (+1 dB).
+
+Sous Windows, le programme embarque depuis la 1.0.1 le compilateur de shaders DXC : sans lui, wgpu prenait l'ancien
+FXC, sans f16 (tenseurs en f32, deux fois plus de mémoire lue). Aucune mesure sous Windows à ce jour.
+
+Essai écarté (branche `essai/sous-images-flux`) : tirer chaque sous-image du seul calcul de RIFE à mi-chemin de la
+paire, sans RIFE par sous-image. Cinq à huit fois plus rapide et juste sur un panoramique, mais le décor qu'un objet
+va recouvrir est déjà caché à mi-chemin : objet à 180°, 32,7 dB contre 37,4 (34,1 sans flou). RIFE en demi-échelle :
+−1,6 dB sur le panoramique pour un gain faible.
 
 Planches de contrôle dans `bench/controle/` (`<plan>-<angle>.jpg`) : le même détail de l'image 6, de gauche à
 droite : image nette, référence, puis les neuf méthodes dans l'ordre de `bench/RESULTS.md`.

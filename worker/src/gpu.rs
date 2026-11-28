@@ -32,6 +32,8 @@ pub struct Tensor {
     pub c: u32,
     pub w: u32,
     pub h: u32,
+    /// Réserve où rendre le tampon quand le tenseur disparaît (voir `Gpu::tensor`).
+    pool: Option<Pool>,
 }
 
 impl Tensor {
@@ -39,14 +41,23 @@ impl Tensor {
     pub fn c4(&self) -> u32 {
         self.c.div_ceil(4)
     }
+}
 
-    /// Le même tampon vu avec une autre forme (au plus aussi grande) : réutilise la mémoire.
-    pub fn view(&self, c: u32, w: u32, h: u32) -> Tensor {
-        Tensor {
-            buffer: self.buffer.clone(),
-            c,
-            w,
-            h,
+/// Tampons libérés, rangés par taille, repris par `Gpu::tensor`. `Arc<Mutex<…>>` : partagé entre
+/// le `Gpu` et ses tenseurs.
+type Pool = Arc<Mutex<HashMap<u64, Vec<wgpu::Buffer>>>>;
+
+/// `Drop` s'exécute quand la valeur disparaît (fin de portée) : le tampon retourne à la réserve.
+/// Le GPU exécute les commandes dans l'ordre d'envoi : un tampon repris par une commande
+/// suivante n'est écrit qu'après les lectures de son ancien tenseur.
+impl Drop for Tensor {
+    fn drop(&mut self) {
+        if let Some(pool) = &self.pool
+            && let Ok(mut pool) = pool.lock()
+        {
+            pool.entry(self.buffer.size())
+                .or_default()
+                .push(self.buffer.clone());
         }
     }
 }
@@ -107,6 +118,8 @@ pub struct Gpu {
     pipelines: HashMap<&'static str, wgpu::ComputePipeline>,
     /// Tampon minuscule lié aux entrées inutilisées d'un shader.
     dummy: wgpu::Buffer,
+    /// Tampons de tenseurs libérés, repris par `tensor`.
+    pool: Pool,
     /// Première erreur du GPU non attrapée (shader refusé, tampon trop grand…).
     errors: Arc<Mutex<Option<String>>>,
 }
@@ -224,6 +237,7 @@ impl Gpu {
             software,
             pipelines,
             dummy,
+            pool: Pool::default(),
             errors,
         };
         gpu.check()?;
@@ -243,18 +257,62 @@ impl Gpu {
         if self.f16 { 2 } else { 4 }
     }
 
-    /// Tenseur de zéros (wgpu remet tout tampon neuf à zéro).
+    /// Tenseur pour un résultat. Un nombre de canaux multiple de 4 reprend un tampon libéré de
+    /// même taille (créer un tampon et le remettre à zéro coûte, surtout sous DirectX 12) : son
+    /// contenu est quelconque, chaque opération l'écrit en entier. Sinon, tampon neuf, à zéro
+    /// (wgpu remet tout tampon neuf à zéro) : les canaux de complément doivent valoir 0, car une
+    /// convolution les multiplie par des poids nuls (un reste quelconque, NaN, donnerait NaN).
     pub fn tensor(&self, c: u32, w: u32, h: u32) -> Tensor {
-        let size = u64::from(w) * u64::from(h) * u64::from(c.div_ceil(4)) * 4 * self.elem();
+        let size =
+            (u64::from(w) * u64::from(h) * u64::from(c.div_ceil(4)) * 4 * self.elem()).max(16);
+        if !c.is_multiple_of(4) {
+            return self.fresh(c, w, h, size);
+        }
+        let reused = self
+            .pool
+            .lock()
+            .ok()
+            .and_then(|mut pool| pool.get_mut(&size).and_then(Vec::pop));
+        match reused {
+            Some(buffer) => Tensor {
+                buffer,
+                c,
+                w,
+                h,
+                pool: Some(self.pool.clone()),
+            },
+            None => {
+                let mut t = self.fresh(c, w, h, size);
+                t.pool = Some(self.pool.clone());
+                t
+            }
+        }
+    }
+
+    /// Tenseur sur un tampon neuf (à zéro), jamais rendu à la réserve.
+    fn fresh(&self, c: u32, w: u32, h: u32, size: u64) -> Tensor {
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: size.max(16),
+            size,
             usage: wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::COPY_SRC
                 | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        Tensor { buffer, c, w, h }
+        Tensor {
+            buffer,
+            c,
+            w,
+            h,
+            pool: None,
+        }
+    }
+
+    /// Vide la réserve de tampons (fin d'un appel : la taille des images peut changer).
+    pub fn trim(&self) {
+        if let Ok(mut pool) = self.pool.lock() {
+            pool.clear();
+        }
     }
 
     /// Valeurs f32 vers les octets du type de stockage.
@@ -337,7 +395,10 @@ impl Gpu {
                 }
             }
         }
-        let t = self.tensor(c, w, h);
+        // Tampon neuf : `write_buffer` passe avant les commandes non encore envoyées.
+        let size =
+            (u64::from(w) * u64::from(h) * u64::from(c.div_ceil(4)) * 4 * self.elem()).max(16);
+        let t = self.fresh(c, w, h, size);
         self.queue.write_buffer(&t.buffer, 0, &self.bytes(&packed));
         t
     }
@@ -396,7 +457,13 @@ impl Gpu {
 
     /// Copie les `size` premiers octets d'un tampon vers le processeur (attend la fin du GPU).
     pub fn read_buffer(&self, buffer: &wgpu::Buffer, size: u64) -> Result<Vec<u8>, GpuError> {
-        let fail = |e: String| GpuError::new("gpu_failed", e);
+        let pending = self.start_read(buffer, size);
+        self.finish_read(pending)
+    }
+
+    /// Lance la copie des `size` premiers octets d'un tampon vers le processeur, sans attendre :
+    /// le GPU enchaîne sur la suite pendant que `finish_read` attend cette copie seulement.
+    pub fn start_read(&self, buffer: &wgpu::Buffer, size: u64) -> PendingRead {
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
             size,
@@ -405,23 +472,40 @@ impl Gpu {
         });
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, size);
-        self.queue.submit([encoder.finish()]);
-        let slice = staging.slice(..);
+        let submission = self.queue.submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |result| {
-            let _ = tx.send(result);
-        });
+        staging
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result);
+            });
+        PendingRead {
+            staging,
+            submission,
+            rx,
+        }
+    }
+
+    /// Attend la copie lancée par `start_read` (pas les calculs envoyés après elle), rend ses octets.
+    pub fn finish_read(&self, pending: PendingRead) -> Result<Vec<u8>, GpuError> {
+        let fail = |e: String| GpuError::new("gpu_failed", e);
         self.device
-            .poll(wgpu::PollType::wait_indefinitely())
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(pending.submission),
+                timeout: None,
+            })
             .map_err(|e| fail(e.to_string()))?;
-        rx.recv()
+        pending
+            .rx
+            .recv()
             .map_err(|e| fail(e.to_string()))?
             .map_err(|e| fail(e.to_string()))?;
+        let slice = pending.staging.slice(..);
         let data = slice
             .get_mapped_range()
             .map_err(|e| fail(e.to_string()))?
             .to_vec();
-        staging.unmap();
+        pending.staging.unmap();
         // Une erreur de validation pendant le calcul : l'image lue serait fausse.
         self.check()?;
         Ok(data)
@@ -434,6 +518,13 @@ impl Gpu {
             encoder: self.device.create_command_encoder(&Default::default()),
         }
     }
+}
+
+/// Une copie vers le processeur lancée par `Gpu::start_read`, à finir par `Gpu::finish_read`.
+pub struct PendingRead {
+    staging: wgpu::Buffer,
+    submission: wgpu::SubmissionIndex,
+    rx: std::sync::mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>,
 }
 
 /// Mouvement d'une sous-image de RIFE à l'instant `t` entre deux images sources : le flux de RIFE

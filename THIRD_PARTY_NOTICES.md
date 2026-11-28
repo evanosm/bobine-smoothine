@@ -60,12 +60,14 @@ Liste tirée de `worker/Cargo.lock` (toutes plateformes) :
 | indexmap                             | 2.14.2              | Apache-2.0 OR MIT                   |
 | itoa                                 | 1.0.19              | MIT OR Apache-2.0                   |
 | js-sys                               | 0.3.107             | MIT OR Apache-2.0                   |
+| lhash                                | 1.1.0               | BSL-1.0 (construction seulement)    |
 | libc                                 | 0.2.191             | MIT OR Apache-2.0                   |
 | libloading                           | 0.8.9               | ISC                                 |
 | libm                                 | 0.2.16              | MIT                                 |
 | litrs                                | 1.1.0               | MIT OR Apache-2.0                   |
 | lock_api                             | 0.4.14              | MIT OR Apache-2.0                   |
 | log                                  | 0.4.35              | MIT OR Apache-2.0                   |
+| mach-dxcompiler-rs                   | 0.1.7               | MIT (Windows, voir DXC ci-dessous)  |
 | memchr                               | 2.8.3               | Unlicense OR MIT                    |
 | naga                                 | 30.0.2              | MIT OR Apache-2.0                   |
 | naga-types                           | 30.0.2              | MIT OR Apache-2.0                   |
@@ -140,3 +142,13 @@ Liste tirée de `worker/Cargo.lock` (toutes plateformes) :
 | zerocopy                             | 0.8.66              | BSD-2-Clause OR Apache-2.0 OR MIT   |
 | zerocopy-derive                      | 0.8.66              | BSD-2-Clause OR Apache-2.0 OR MIT   |
 | zmij                                 | 1.0.23              | MIT                                 |
+
+## Compilateur de shaders DXC (programme Windows seulement)
+
+`bin/smoothine-worker-windows-x64.exe` contient le compilateur de shaders DirectX de Microsoft
+(DirectXShaderCompiler), lié par `mach-dxcompiler-rs` depuis les binaires de `mach-dxcompiler` (version de DXC
+construite avec Zig, dépôt DouglasDwyer/mach-dxcompiler). Licence LLVM Release License (University of
+Illinois/NCSA) et licences des parties tierces qu'elle énumère : texte complet dans
+`licenses/NCSA-DirectXShaderCompiler.txt` (la GPL qui y figure vise seulement `autoconf/config.guess`, un script de
+construction absent du programme). Fichiers de construction de mach-dxcompiler : MIT
+(`licenses/MIT-mach-dxcompiler.txt`).

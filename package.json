@@ -1,6 +1,6 @@
 {
   "name": "bobine-smoothine",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Smoothine, plugin de flou de bougé guidé par le mouvement pour Bobine.",
   "license": "MIT",

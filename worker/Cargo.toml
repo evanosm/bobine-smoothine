@@ -4,7 +4,7 @@
 # JSON sur stdin / stdout). Crate autonome : la table `[workspace]` vide en fait sa propre racine.
 [package]
 name = "smoothine-worker"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -19,6 +19,12 @@ pollster = "1.0.3"
 half = "2.7.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+
+# Sous Windows, le compilateur de shaders DXC lié au programme (wgpu le choisit tout seul) : sans
+# lui, wgpu prend l'ancien FXC, sans f16 (tenseurs stockés en f32, deux fois plus de mémoire lue)
+# et au code moins rapide. Licence de DXC : `licenses/NCSA-DirectXShaderCompiler.txt`.
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["static-dxc"] }
 
 [lints.rust]
 unused_must_use = "deny"

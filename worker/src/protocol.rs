@@ -514,6 +514,8 @@ fn blur(
     let mut cache = Cache(Vec::new());
     let mut pairs = Pairs(Vec::new());
     let mut times = Vec::new();
+    // Relecture lancée de l'image précédente et son instant (voir la fin de la boucle).
+    let mut pending = None;
     let total = outputs.len().max(1) as f64;
     for (n, &time) in outputs.iter().enumerate() {
         let list = shutter::samples(&line, time, p.shutter, p.samples as usize);
@@ -644,12 +646,23 @@ fn blur(
         let developed = batch.develop_with(&acc, around.map(|_| (&vector, mix)), pw, ph, p.linear);
         batch.pack(&developed, &image, ow, oh, 0, 0);
         batch.submit();
-        let rgba = gpu.read_buffer(&image, u64::from(ow) * u64::from(oh) * 4)?;
-        out.write_all(&rgba).map_err(write_failed)?;
-        times.push(time);
+        // L'image d'avant est lue pendant que le GPU calcule celle-ci : il n'attend plus la
+        // relecture, l'écriture du fichier ni la préparation de l'image suivante.
+        let read = gpu.start_read(&image, u64::from(ow) * u64::from(oh) * 4);
+        if let Some((previous, at)) = pending.replace((read, time)) {
+            out.write_all(&gpu.finish_read(previous)?)
+                .map_err(write_failed)?;
+            times.push(at);
+        }
         progress(span.at((n + 1) as f64 / total));
     }
+    if let Some((last, at)) = pending {
+        out.write_all(&gpu.finish_read(last)?)
+            .map_err(write_failed)?;
+        times.push(at);
+    }
     out.flush().map_err(write_failed)?;
+    gpu.trim();
     Ok(result(name, times.len(), ow, oh, &times))
 }
 
