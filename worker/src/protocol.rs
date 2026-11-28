@@ -494,7 +494,14 @@ fn blur(
         // L'obturateur d'une sortie plus tardive dépasserait l'appel : l'appel suivant la rend.
         line.times.last().copied().unwrap_or(origin) - p.shutter / 2.0 + SAME_TIME
     };
-    if !origin.is_finite() || ((until - origin) * rate).abs() > (2 * MAX_PER_CALL) as f64 {
+    // Images rendues par CET appel : de la dernière déjà rendue (`after`) à `until`. `origin` est
+    // l'instant de la toute première image du rendu : compter depuis lui refusait la fin de tout
+    // clip de plus de 480 images de sortie (bug de la 1.0.0 et de la 1.0.1).
+    let from = p.after.map_or(origin, |a| a.max(origin));
+    if !origin.is_finite()
+        || !from.is_finite()
+        || ((until - from) * rate).abs() > (2 * MAX_PER_CALL) as f64
+    {
         return Err(Failure::new(
             "bad_params",
             "too many output frames for one call",

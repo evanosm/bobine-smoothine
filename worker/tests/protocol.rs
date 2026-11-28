@@ -344,3 +344,23 @@ fn the_program_refuses_to_start_without_the_worker_flag() {
         .expect("lancement");
     assert_eq!(status.code(), Some(2));
 }
+
+#[test]
+fn the_end_of_a_long_clip_is_rendered() {
+    if !has_gpu() {
+        return;
+    }
+    let dir = work_dir("long");
+    let mut state = State::new(dir.clone(), models());
+    let all: Vec<Vec<u8>> = (0..5).map(|i| frame(4 + 4 * i)).collect();
+    // Dernier lot d'un clip de 40 s (1 000 images de sortie depuis le début du rendu) : seules
+    // les images de ce lot comptent pour la limite d'un appel.
+    let set = write_set(&dir, 1, &all, 40.0);
+    let reply = blur(
+        &mut state,
+        &set,
+        5,
+        json!({ "origin": 0.0, "after": 40.0 - 1.0 / FPS }),
+    );
+    assert_eq!(outputs(&dir, &reply).len(), 5, "{reply}");
+}
