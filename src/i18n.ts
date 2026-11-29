@@ -76,11 +76,7 @@ const TEXTS = {
   fieldQuality: { fr: "Qualité", en: "Quality" },
   qualityFast: { fr: "Rapide", en: "Fast" },
   qualityFine: { fr: "Fine", en: "Fine" },
-  summary: {
-    fr: "{frames} images · sur cette machine : environ {time}",
-    en: "{frames} frames · on this computer: about {time}",
-  },
-  summaryMeasuring: { fr: "{frames} images · mesure…", en: "{frames} frames · measuring…" },
+  summary: { fr: "{frames} images", en: "{frames} frames" },
   capped: { fr: "Limité à {angle}°", en: "Capped at {angle}°" },
   run: { fr: "Ajouter le flou", en: "Add blur" },
   running: { fr: "Un rendu est en cours.", en: "A render is running." },
@@ -95,12 +91,15 @@ const TEXTS = {
   jobPercent: { fr: "{percent} %", en: "{percent}%" },
   jobLeft: { fr: "{percent} % · encore {time} environ", en: "{percent}% · about {time} left" },
   // Rendu dans le cloud.
-  cloudRun: { fr: "Rendre dans le cloud", en: "Render in the cloud" },
-  cloudSummary: {
-    fr: "Dans le cloud : environ {time}, {credits} crédits",
-    en: "In the cloud: about {time}, {credits} credits",
-  },
-  cloudMeasuring: { fr: "Dans le cloud : calcul du prix…", en: "In the cloud: pricing…" },
+  // Les deux boutons de choix du pied : titre, puis une ligne de méta (temps et prix).
+  localTitle: { fr: "Sur ma machine", en: "On my computer" },
+  cloudTitle: { fr: "Dans le cloud", en: "In the cloud" },
+  localMeta: { fr: "≈ {time} · gratuit", en: "≈ {time} · free" },
+  localMetaFree: { fr: "Gratuit", en: "Free" },
+  cloudMeta: { fr: "≈ {time} · {credits} crédits", en: "≈ {time} · {credits} credits" },
+  cloudMetaMeasuring: { fr: "Calcul du prix…", en: "Pricing…" },
+  cloudMetaWait: { fr: "Disponible dans {seconds} s", en: "Available in {seconds} s" },
+  cloudMetaRefused: { fr: "Indisponible", en: "Unavailable" },
   cloudSignedOut: {
     fr: "Connecte-toi dans Bobine pour rendre dans le cloud.",
     en: "Sign in to Bobine to render in the cloud.",
@@ -201,6 +200,10 @@ const TEXTS = {
   cloudFailedRefunded: {
     fr: "Le rendu dans le cloud a échoué ({message}). Tes crédits sont rendus.",
     en: "The cloud render failed ({message}). Your credits are refunded.",
+  },
+  cloudNotApplied: {
+    fr: "Le rendu est prêt dans tes médias ({name}), mais le clip n'a pas pu être remplacé ({message}). Glisse-le à sa place.",
+    en: "The render is ready in your media ({name}), but the clip could not be replaced ({message}). Drag it into place.",
   },
   cloudFailedKept: {
     fr: "Le rendu dans le cloud a échoué ({message}). Les crédits débités ne sont pas rendus.",

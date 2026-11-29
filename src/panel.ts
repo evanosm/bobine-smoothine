@@ -68,8 +68,9 @@ const LABELS: [string, TextKey][] = [
   ["quality-label", "fieldQuality"],
   ["job-title", "jobTitle"],
   ["job-cancel", "jobCancel"],
-  ["run", "run"],
-  ["cloud-run", "cloudRun"],
+  ["run-title", "run"],
+  ["local-title", "localTitle"],
+  ["cloud-title", "cloudTitle"],
   ["job-local", "jobLocal"],
   ["confirm-no", "cancelConfirmNo"],
   ["retry-run", "retryRun"],
@@ -277,6 +278,9 @@ function scheduleCloudEstimate(): void {
   }, 500);
 }
 
+const choicesEl = $<HTMLElement>("choices");
+const localMetaEl = $<HTMLElement>("local-meta");
+const cloudMetaEl = $<HTMLElement>("cloud-meta");
 const cloudTextEl = $<HTMLElement>("cloud-text");
 const cloudRunEl = $<HTMLButtonElement>("cloud-run");
 /** Minimum débité annoncé par l'estimation montrée (envoyé avec la demande de rendu cloud). */
@@ -295,14 +299,21 @@ function drawCloud(c: Current, localSeconds: number | null, software: boolean): 
     wait,
   );
   shownMinCredits = offer.state === "ready" ? minCredits(offer.estimate) : MIN_CREDITS;
-  cloudTextEl.hidden = !choice.shown;
   cloudRunEl.hidden = !choice.shown;
+  choicesEl.toggleAttribute("data-single", !choice.shown);
+  // Phrase complète d'un refus sous les boutons ; la ligne de méta du bouton n'en dit que la raison courte.
+  cloudTextEl.hidden = !choice.shown || !choice.note;
   cloudTextEl.textContent = say(choice.text, choice.values);
+  localMetaEl.textContent =
+    localSeconds === null
+      ? say("localMetaFree")
+      : say("localMeta", { time: formatDuration(localSeconds) });
+  cloudMetaEl.textContent = say(choice.meta, choice.values);
   cloudRunEl.disabled = busy || !choice.enabled;
-  cloudRunEl.title = wait > 0 ? say("cloudCooldown", { seconds: wait }) : "";
-  // Mis en avant : le cloud prend l'allure du bouton principal, le local passe en second.
-  runEl.className = choice.prominent ? "secondary" : "primary";
-  cloudRunEl.className = choice.prominent ? "primary" : "secondary";
+  // Mis en avant : le choix recommandé est plein, l'autre sur surface opaque.
+  const prominent = choice.shown && choice.prominent;
+  cloudRunEl.toggleAttribute("data-primary", prominent);
+  runEl.toggleAttribute("data-primary", !prominent);
   // Décompte de l'attente après une annulation, une fois par seconde.
   clearTimeout(cooldownTimer);
   if (wait > 0) cooldownTimer = setTimeout(draw, 1000);
@@ -338,10 +349,7 @@ function draw(): void {
   const localSeconds = measured
     ? frames * passesPerFrame(options, facts) * measured.seconds_per_sample
     : null;
-  $("summary").textContent =
-    localSeconds === null
-      ? say("summaryMeasuring", { frames: count })
-      : say("summary", { frames: count, time: formatDuration(localSeconds) });
+  $("summary").textContent = say("summary", { frames: count });
   drawCloud(c, localSeconds, measured?.software ?? false);
   // Seule remarque : l'obturateur plafonné (clip très accéléré), sinon rien.
   hintEl.textContent = busy

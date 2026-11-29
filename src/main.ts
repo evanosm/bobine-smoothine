@@ -240,10 +240,24 @@ async function startCloud(t: Target, options: Options, minimum: number): Promise
     const done = await run.done;
     cloudRun = null;
     setBusy(false);
-    const { applied } = await bobine.project.propose({
-      label: title,
-      commands: [replaceClipMedia(found.clip.id, done.media, done.source_in)],
-    });
+    // Le rendu est payé et importé : un refus du remplacement n'est pas un échec du cloud.
+    let applied = false;
+    try {
+      ({ applied } = await bobine.project.propose({
+        label: title,
+        commands: [replaceClipMedia(found.clip.id, done.media, done.source_in)],
+      }));
+    } catch (error) {
+      console.error("cloud render not applied", error);
+      const message = error instanceof Error ? error.message : String(error);
+      return bobine.ui.notify(
+        "error",
+        say("cloudNotApplied", {
+          name: fileName(media.path) || done.media,
+          message: message.slice(0, 120),
+        }),
+      );
+    }
     await bobine.ui.notify(
       applied ? "ok" : "info",
       applied ? say("cloudDone", { credits: formatCount(done.credits) }) : say("cancelled"),
