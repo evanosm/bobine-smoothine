@@ -2,7 +2,7 @@
 // forme sert à la commande (réglages de « Mes extensions ») et au panneau (clip sélectionné).
 import type { Clip, MediaInfo, Rational, Sequence } from "@bobine/plugin-sdk";
 import { type CloudPhase, PHASES } from "./cloud";
-import { fpsOf, frameSize, seconds } from "./model";
+import { fpsOf, frameSize, seconds, speedRate } from "./model";
 
 export type Quality = "fast" | "fine";
 export const QUALITIES: Quality[] = ["fast", "fine"];
@@ -56,7 +56,7 @@ export type Facts = {
 };
 
 export function factsOf(clip: Clip, info: MediaInfo, sequence: Sequence): Facts {
-  const speed = clip.props.speed?.rate ?? 1;
+  const speed = speedRate(clip);
   const clipSeconds = seconds(clip.duration);
   return {
     rate: info.fps,
