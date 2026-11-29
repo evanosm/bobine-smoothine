@@ -9,7 +9,6 @@ import {
   type Sequence,
 } from "@bobine/plugin-sdk";
 
-
 /**
  * Vitesse constante du clip ; une courbe de vitesse compte pour 1 (le flou suppose une vitesse constante).
  * `"rate" in` accepte aussi l'ancien format sans `type` (Bobine d'avant les courbes).

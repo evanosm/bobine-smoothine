@@ -12,7 +12,7 @@ s'arrête seulement quand l'écriture échoue.
 
 **À fixer avant de publier la 1.1.0** : la permission `cloud:render` exige la version de Bobine qui apporte
 `cloud.render` (pas encore fixée). Monter alors `engines.bobine` dans `bobine.json` ; une Bobine plus ancienne refuse le
-manifeste. Le SDK (`bobine-plugin check`) doit aussi connaître cette permission.
+manifeste. SDK 0.8.0 ou plus (`bobine.cloud.render`, permission `cloud:render`).
 
 Conception, méthode retenue et limites : [`docs/conception.md`](docs/conception.md).
 

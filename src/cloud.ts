@@ -1,42 +1,31 @@
-// Rendu dans le cloud, payé en crédits (méthodes `cloud.render.*` de Bobine, permission
+// Rendu dans le cloud, payé en crédits (`bobine.cloud.render.*` du SDK 0.8, permission
 // `cloud:render`, contrat : docs/plugins/cloud-gpu.md §5.1 du dépôt de Bobine). Bobine recopie la
 // plage utilisée du clip, l'envoie, suit la tâche, télécharge et importe le résultat ; le plugin
 // annonce le prix, suit la progression et propose `ReplaceClipMedia` comme après un rendu local.
-// Le SDK ne connaît pas encore ces méthodes : types locaux, appels bruts (`bobine.call`).
 // TODO(publication) : `engines.bobine` de bobine.json à monter à la version qui apporte
-// `cloud.render` (pas encore fixée) ; le SDK doit connaître la permission `cloud:render`.
-import { type Bobine, BobineError } from "@bobine/plugin-sdk";
+// `cloud.render` (pas encore fixée).
+import {
+  type Bobine,
+  BobineError,
+  type CloudDone,
+  type CloudEstimate,
+  type CloudFailed,
+  type CloudPhase,
+  type CloudProgress,
+  type CloudRenderRequest,
+} from "@bobine/plugin-sdk";
 import type { TextKey } from "./i18n";
 import type { Options } from "./options";
 
+export type { CloudDone, CloudEstimate, CloudFailed, CloudPhase, CloudProgress };
+
 /** Pourquoi le cloud refuse un rendu (`available: false`). */
-export type CloudReason =
-  | "signed_out"
-  | "no_credits"
-  | "too_long"
-  | "too_large"
-  | "offline"
-  | "plan";
+export type CloudReason = NonNullable<CloudEstimate["reason"]>;
 
-export type CloudEstimate = {
-  available: boolean;
-  reason?: CloudReason | (string & {});
-  credits: number;
-  credits_left: number;
-  eta_s: number;
-  source: { width: number; height: number; fps: number; duration_ms: number };
-};
-
-export type CloudPhase = "upload" | "queued" | "render" | "download" | "import";
 export const PHASES: CloudPhase[] = ["upload", "queued", "render", "download", "import"];
 
-export type CloudProgress = { job: string; phase: CloudPhase; progress: number; eta_s: number };
-/** Le média est importé dans le projet, pas encore posé sur le clip ; `source_in` en flicks. */
-export type CloudDone = { job: string; media: string; source_in: number; credits: number };
-export type CloudFailed = { job: string; code: string; message: string; refunded: boolean };
-
-export type BlurParams = { shutter_s: number; quality: Options["quality"] };
-export type CloudRequest = { clip: string; op: "smoothine.blur"; params: BlurParams };
+/** L'opération de Smoothine (flou de bougé). */
+export type CloudRequest = Extract<CloudRenderRequest, { op: "smoothine.blur" }>;
 
 /** Ce dont le rendu cloud a besoin de Bobine (remplacé par un faux dans les tests). */
 export type CloudHost = {
@@ -48,67 +37,16 @@ export type CloudHost = {
   onFailed(handler: (event: CloudFailed) => void): () => void;
 };
 
-type RawCall = (method: string, params?: unknown) => Promise<unknown>;
-type RawOn = (name: string, handler: (data: unknown) => void) => () => void;
-
 export function cloudHost(bobine: Bobine): CloudHost {
-  // Méthodes et événements absents du SDK : on passe par l'appel brut du protocole.
-  const call = bobine.call as unknown as RawCall;
-  const on = bobine.on as unknown as RawOn;
-  const listen =
-    <T>(name: string, guard: (data: unknown) => data is T) =>
-    (handler: (event: T) => void) =>
-      on(name, (data) => {
-        if (guard(data)) handler(data);
-      });
+  const render = bobine.cloud.render;
   return {
-    estimate: (request) => call("cloud.render.estimate", request) as Promise<CloudEstimate>,
-    start: (request) => call("cloud.render.start", request) as Promise<{ job: string }>,
-    cancel: async (job) => {
-      await call("cloud.render.cancel", { job });
-    },
-    onProgress: listen("cloud.progress", isProgress),
-    onDone: listen("cloud.done", isDone),
-    onFailed: listen("cloud.failed", isFailed),
+    estimate: (request) => render.estimate(request),
+    start: (request) => render.start(request),
+    cancel: (job) => render.cancel({ job }),
+    onProgress: (handler) => bobine.on("cloud.progress", handler),
+    onDone: (handler) => bobine.on("cloud.done", handler),
+    onFailed: (handler) => bobine.on("cloud.failed", handler),
   };
-}
-
-const record = (data: unknown): Record<string, unknown> | null =>
-  typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
-const finite = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
-
-function isProgress(data: unknown): data is CloudProgress {
-  const m = record(data);
-  return (
-    !!m &&
-    typeof m.job === "string" &&
-    PHASES.includes(m.phase as CloudPhase) &&
-    finite(m.progress) &&
-    finite(m.eta_s)
-  );
-}
-
-function isDone(data: unknown): data is CloudDone {
-  const m = record(data);
-  return (
-    !!m &&
-    typeof m.job === "string" &&
-    typeof m.media === "string" &&
-    finite(m.source_in) &&
-    finite(m.credits)
-  );
-}
-
-function isFailed(data: unknown): data is CloudFailed {
-  const m = record(data);
-  return (
-    !!m &&
-    typeof m.job === "string" &&
-    typeof m.code === "string" &&
-    typeof m.message === "string" &&
-    typeof m.refunded === "boolean"
-  );
 }
 
 /** Ce que le serveur calcule : l'obturateur déjà converti en secondes du média, et la qualité. */
