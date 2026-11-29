@@ -5,7 +5,7 @@ par le mouvement de chaque pixel, pour les edits, le jeu vidéo et le motion des
 de la machine, sans réseau, ou, si tu le choisis, dans le cloud de Bobine contre des crédits (voir plus bas). Le
 résultat est un nouveau média, proposé avant d'être appliqué ; l'original reste dans le projet.
 
-Licence MIT. Gratuit. Bobine 0.7.0 ou plus, SDK 0.8.0 (`media.frames` avec `every_frame`, `media.encode`,
+Licence MIT. Gratuit. Bobine 0.7.1 ou plus, SDK 0.8.1 (`media.frames` avec `every_frame`, `media.encode`,
 `ReplaceClipMedia` ; panneau : `selection`, `media.thumbnail`, `plugin.post`, `native.stop` ; rendu dans le cloud :
 `cloud.render`, permission `cloud:render`). Le nombre d'images passé à `media.encode.begin` (`frames`) fait refuser
 d'emblée un rendu sans place sur le disque.
