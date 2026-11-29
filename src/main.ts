@@ -4,7 +4,18 @@
 // (`ReplaceClipMedia`) ; l'utilisateur applique ou annule, l'original reste dans le projet.
 // Le rendu part de la commande (réglages de « Mes extensions ») ou du panneau (message `run` pour
 // le clip qu'il montre) : c'est toujours la logique qui rend, le panneau peut se fermer.
+// Rendu dans le cloud (message `cloud` du panneau seulement) : Bobine envoie le clip, suit la tâche
+// et importe le résultat (`cloud.render.*`), la logique le suit et propose le même remplacement.
 import { activeSequence, BobineError, bobine, flicks, type Sequence } from "@bobine/plugin-sdk";
+import {
+  CloudCancelled,
+  CloudFailure,
+  type CloudRun,
+  cloudHost,
+  cloudRequest,
+  reasonText,
+  runInCloud,
+} from "./cloud";
 import { formatCount, formatDuration, say, type TextKey } from "./i18n";
 import {
   chosenVideo,
@@ -40,6 +51,7 @@ import {
 } from "./render";
 
 const host = bobineHost(bobine);
+const cloud = cloudHost(bobine);
 
 type Target = { sequence: Sequence; found: Found; media: Media };
 
@@ -102,7 +114,7 @@ function publish(force = true): void {
   const now = Date.now();
   if (!force && now - lastPost < 250) return;
   lastPost = now;
-  void bobine.post({ type: "status", busy, job: current }).catch(() => undefined);
+  void bobine.post({ type: "status", busy, job: current, consented }).catch(() => undefined);
 }
 
 function setBusy(value: boolean, job: PanelJob | null = null): void {
@@ -112,10 +124,18 @@ function setBusy(value: boolean, job: PanelJob | null = null): void {
 }
 
 bobine.on("progress", ({ value }) => {
-  if (!current || value === null) return;
+  if (!current || current.cloud || value === null) return;
   current = { ...current, progress: value };
   publish(false);
 });
+
+/** Rendu cloud en cours (sa tâche s'annule par `cloud.render.cancel`). */
+let cloudRun: CloudRun | null = null;
+/**
+ * L'utilisateur a accepté l'envoi du clip au cloud. Gardé pendant la session de Bobine seulement :
+ * l'iframe isolée n'a aucun stockage durable.
+ */
+let consented = false;
 
 /** Bouton Annuler d'un panneau : le rendu s'arrête à l'étape suivante, le calcul natif tout de suite. */
 async function cancel(): Promise<void> {
@@ -123,7 +143,75 @@ async function cancel(): Promise<void> {
   signal.cancelled = true;
   current = { ...current, cancelling: true };
   publish();
-  await bobine.native.stop().catch(() => undefined);
+  if (cloudRun) await cloudRun.cancel();
+  else await bobine.native.stop().catch(() => undefined);
+}
+
+/** Refus de `cloud.render.start` (codes de Bobine ou du serveur) → message clair. */
+const CLOUD_ERRORS: Record<string, TextKey> = { busy: "cloudBusy" };
+
+async function explainCloud(error: unknown): Promise<void> {
+  if (error instanceof CloudCancelled) return bobine.ui.notify("info", say("cloudCancelled"));
+  if (error instanceof CloudFailure) {
+    const { message, refunded } = error.failed;
+    const text = say(refunded ? "cloudFailedRefunded" : "cloudFailedKept", {
+      message: message.slice(0, 80) || error.failed.code,
+    });
+    return bobine.ui.notify("error", text);
+  }
+  const code = error instanceof BobineError ? error.code : undefined;
+  await bobine.ui.notify("info", say((code && CLOUD_ERRORS[code]) || reasonText(code)));
+}
+
+/** Envoie le clip au cloud, suit la tâche, puis propose le remplacement du média du clip. */
+async function startCloud(t: Target, options: Options, consent: boolean): Promise<void> {
+  if (busy) return bobine.ui.notify("info", say("busy"));
+  // Le panneau demande l'accord avant le premier envoi ; sans lui, rien ne part.
+  if (consent) consented = true;
+  if (!consented) return publish();
+  const { found, media } = t;
+  const facts = factsOf(found.clip, media.info, t.sequence);
+  const shutter = shutterOf(options, facts);
+  if (shutter.seconds <= 0) return bobine.ui.notify("info", say("closed"));
+  const title = `${say("label")} · ${shutter.angle}° · ${say("cloudTag")}`;
+  signal = { cancelled: false };
+  setBusy(true, {
+    clip: found.clip.id,
+    name: fileName(media.path) || found.clip.id,
+    label: title,
+    progress: null,
+    started: Date.now(),
+    cancelling: false,
+    cloud: { phase: "upload", eta_s: null, at: Date.now() },
+  });
+  const run = runInCloud(cloud, cloudRequest(found.clip.id, shutter.seconds, options), (p) => {
+    if (!current || current.cancelling) return;
+    current = {
+      ...current,
+      progress: p.progress,
+      cloud: { phase: p.phase, eta_s: p.eta_s, at: Date.now() },
+    };
+    publish(false);
+  });
+  cloudRun = run;
+  try {
+    const done = await run.done;
+    cloudRun = null;
+    setBusy(false);
+    const { applied } = await bobine.project.propose({
+      label: title,
+      commands: [replaceClipMedia(found.clip.id, done.media, done.source_in)],
+    });
+    await bobine.ui.notify(
+      applied ? "ok" : "info",
+      applied ? say("cloudDone", { credits: formatCount(done.credits) }) : say("cancelled"),
+    );
+  } catch (error) {
+    await explainCloud(error);
+  } finally {
+    cloudRun = null;
+    if (busy) setBusy(false);
+  }
 }
 
 /** Annonce la durée estimée, rend, puis propose le remplacement du média du clip. */
@@ -192,10 +280,11 @@ bobine.on("message", (data) => {
   const message = asPanelMessage(data);
   if (message?.type === "hello") publish();
   if (message?.type === "cancel") void cancel();
-  if (message?.type !== "run") return;
+  if (message?.type !== "run" && message?.type !== "cloud") return;
   void (async () => {
     const t = await target(message.clip);
     if (!t) return;
-    await start(t, message.options);
+    if (message.type === "cloud") await startCloud(t, message.options, message.consent);
+    else await start(t, message.options);
   })().catch((error: unknown) => console.error(error));
 });

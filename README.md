@@ -2,13 +2,17 @@
 
 Plugin maison de [Bobine](https://genez.app/bobine) : ajoute à un clip vidéo un flou de bougé réaliste, guidé
 par le mouvement de chaque pixel, pour les edits, le jeu vidéo et le motion design. Le calcul tourne sur le GPU
-de la machine, sans réseau. Le résultat est un nouveau média, proposé avant d'être appliqué ; l'original reste
-dans le projet.
+de la machine, sans réseau, ou, si tu le choisis, dans le cloud de Bobine contre des crédits (voir plus bas). Le
+résultat est un nouveau média, proposé avant d'être appliqué ; l'original reste dans le projet.
 
 Licence MIT. Gratuit. Bobine 0.4.3 ou plus (`media.frames` avec `every_frame`, `media.encode`, `ReplaceClipMedia` ;
 panneau : `selection`, `media.thumbnail`, `plugin.post`, `native.stop`). Avec Bobine 0.5, le nombre d'images passé à
 `media.encode.begin` (`frames`) fait refuser d'emblée un rendu sans place sur le disque ; la 0.4.3 l'ignore et le rendu
 s'arrête seulement quand l'écriture échoue.
+
+**À fixer avant de publier la 1.1.0** : la permission `cloud:render` exige la version de Bobine qui apporte
+`cloud.render` (pas encore fixée). Monter alors `engines.bobine` dans `bobine.json` ; une Bobine plus ancienne refuse le
+manifeste. Le SDK (`bobine-plugin check`) doit aussi connaître cette permission.
 
 Conception, méthode retenue et limites : [`docs/conception.md`](docs/conception.md).
 
@@ -34,6 +38,45 @@ cours », en haut du panneau même sans sélection, montre le clip, la progressi
 Annuler (le rendu s'arrête à l'étape suivante, le calcul natif tout de suite par `native.stop`, le fichier
 partiel est supprimé). À la fin, une proposition « Remplacer le média du clip » : Appliquer ou Annuler. Disque
 plein : refus avant de commencer (`disk_full` de `media.encode.begin`), avec la place nécessaire.
+
+## Rendu dans le cloud
+
+Sous « Ajouter le flou », le panneau propose **Rendre dans le cloud**, avec la durée et le prix annoncés avant de
+lancer, à côté du temps mesuré sur la machine : « Sur cette machine : environ 2 h 10 » puis « Dans le cloud : environ
+6 min, 150 crédits ». Le cloud n'est mis en avant que si le rendu local dépasse 3 minutes ou si la machine n'a qu'un
+GPU logiciel (WARP, lavapipe) ; sinon il reste un second choix discret. Les commandes de menu rendent toujours sur la
+machine.
+
+- **Ce qui part** : la partie du clip utilisée (Bobine recopie la plage sans la réencoder) et les réglages du flou
+  (obturateur en secondes du média, qualité). Le projet, les autres médias et le jeton du compte restent sur la
+  machine : le plugin ne voit jamais le jeton.
+- **Prix** : en crédits du compte Bobine, annoncé avant le rendu et débité tel quel. Repère pour une minute de rush
+  1080p à 30 im./s : 60 crédits en Rapide, 100 en Fine, proportionnel aux pixels et à la cadence, 5 crédits au moins.
+  Le rendu cloud demande une offre payante (Starter ou plus).
+- **Effacement** : le clip envoyé et le résultat sont effacés des serveurs sous 24 h. Détails :
+  [genez.app/confidentialite](https://genez.app/confidentialite).
+- **Échec ou annulation** : un échec rend les crédits (le message le dit) ; une annulation rend tout si le calcul n'a
+  pas commencé, sinon débite la part déjà calculée.
+- **Accord** : le premier envoi demande l'accord de l'utilisateur (ce qui part, l'effacement, le prix). L'iframe du
+  plugin n'a pas de stockage durable : l'accord vaut pour la session de Bobine.
+
+Le rendu cloud suit le même chemin que le local : il part de la logique du plugin (`bobine.post`) et continue si le
+panneau se ferme. La carte « En cours » montre la phase (envoi du clip, file d'attente, calcul, téléchargement,
+import), la progression, le temps restant annoncé par Bobine et le bouton Annuler (`cloud.render.cancel`). À la fin,
+la même proposition « Remplacer le média du clip ». Refus montrés sous le bouton : compte non connecté, crédits
+insuffisants, clip trop long (10 min) ou trop large (4096 px), offre Gratuite (le cloud demande Starter ou plus),
+hors ligne.
+
+```
+panneau                         logique du plugin              Bobine
+cloud.render.estimate ─────────────────────────────────────▶  prix, durée, raison d'un refus
+post({ type: "cloud" }) ──────▶ cloud.render.start ────────▶  recopie, envoie, suit la tâche
+carte « En cours » ◀─ status ◀─ cloud.progress ◀────────────  envoi, file, calcul, téléchargement, import
+                                cloud.done { media } ◀──────  média importé
+                                project.propose(ReplaceClipMedia)
+```
+
+Contrat de l'hôte : `docs/plugins/cloud-gpu.md` §5.1 du dépôt de Bobine. Code : `src/cloud.ts`.
 
 ## Comment ça marche
 

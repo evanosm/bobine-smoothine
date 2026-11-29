@@ -6,17 +6,17 @@
     "en": "Smoothine"
   },
   "description": {
-    "fr": "Ajoute à un clip vidéo un flou de bougé réaliste, guidé par le mouvement de chaque pixel (images intermédiaires RIFE, mélangées comme un obturateur ouvert). Pour les edits, le jeu vidéo et le motion design. Calcul sur le GPU de la machine, sans réseau. Le résultat est un nouveau média proposé avant d'être appliqué ; l'original reste dans le projet.",
-    "en": "Adds realistic motion blur to a video clip, guided by each pixel's motion (RIFE in-between frames, blended like an open shutter). For edits, gaming and motion design. Runs on this computer's GPU, offline. The result is a new media shown before it is applied; the original stays in the project."
+    "fr": "Ajoute à un clip vidéo un flou de bougé réaliste, guidé par le mouvement de chaque pixel (images intermédiaires RIFE, mélangées comme un obturateur ouvert). Pour les edits, le jeu vidéo et le motion design. Calcul sur le GPU de la machine, sans réseau, ou dans le cloud de Bobine contre des crédits. Le résultat est un nouveau média proposé avant d'être appliqué ; l'original reste dans le projet.",
+    "en": "Adds realistic motion blur to a video clip, guided by each pixel's motion (RIFE in-between frames, blended like an open shutter). For edits, gaming and motion design. Runs on this computer's GPU, offline, or in Bobine's cloud for credits. The result is a new media shown before it is applied; the original stays in the project."
   },
   "author": "Genez",
   "icon": "assets/icon.svg",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "api": "1",
   "engines": {
     "bobine": ">=0.4.3"
   },
-  "permissions": ["project:read", "project:write", "media:frames", "native:worker"],
+  "permissions": ["project:read", "project:write", "media:frames", "native:worker", "cloud:render"],
   "contributes": {
     "commands": [
       {
