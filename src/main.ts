@@ -184,7 +184,7 @@ async function startCloud(t: Target, options: Options, consent: boolean): Promis
     cancelling: false,
     cloud: { phase: "upload", eta_s: null, at: Date.now() },
   });
-  const run = runInCloud(cloud, cloudRequest(found.clip.id, shutter.seconds, options), (p) => {
+  const run = runInCloud(cloud, cloudRequest(found.clip.id, options, facts), (p) => {
     if (!current || current.cancelling) return;
     current = {
       ...current,

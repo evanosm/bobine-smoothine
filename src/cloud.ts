@@ -15,14 +15,12 @@ import {
   type CloudRenderRequest,
 } from "@bobine/plugin-sdk";
 import type { TextKey } from "./i18n";
-import type { Options } from "./options";
+import { type Facts, type Options, shutterOf } from "./options";
 
 export type { CloudDone, CloudEstimate, CloudFailed, CloudPhase, CloudProgress };
 
 /** Pourquoi le cloud refuse un rendu (`available: false`). */
 export type CloudReason = NonNullable<CloudEstimate["reason"]>;
-
-export const PHASES: CloudPhase[] = ["upload", "queued", "render", "download", "import"];
 
 /** L'opération de Smoothine (flou de bougé). */
 export type CloudRequest = Extract<CloudRenderRequest, { op: "smoothine.blur" }>;
@@ -49,12 +47,16 @@ export function cloudHost(bobine: Bobine): CloudHost {
   };
 }
 
-/** Ce que le serveur calcule : l'obturateur déjà converti en secondes du média, et la qualité. */
-export function cloudRequest(clip: string, shutterSeconds: number, options: Options): CloudRequest {
+/**
+ * Ce que le serveur calcule : la qualité et l'obturateur en secondes du média, déjà résolu comme
+ * en local (`shutterOf` : vitesse du clip, cadence de la séquence, plafond de quatre images du
+ * média), car le serveur ne voit pas la séquence.
+ */
+export function cloudRequest(clip: string, options: Options, facts: Facts): CloudRequest {
   return {
     clip,
     op: "smoothine.blur",
-    params: { shutter_s: shutterSeconds, quality: options.quality },
+    params: { shutter_s: shutterOf(options, facts).seconds, quality: options.quality },
   };
 }
 

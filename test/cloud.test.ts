@@ -21,8 +21,16 @@ import {
   runInCloud,
 } from "../src/cloud";
 import { say } from "../src/i18n";
-import { asPanelMessage, remaining } from "../src/options";
+import {
+  asPanelMessage,
+  type Facts,
+  factsOf,
+  MAX_SHUTTER_FRAMES,
+  remaining,
+  shutterOf,
+} from "../src/options";
 import { replaceClipMedia } from "../src/render";
+import { info, SECOND, sequence, videoClip } from "./fixtures";
 
 const format = { duration: (s: number) => `${s} s`, count: (n: number) => String(n) };
 
@@ -94,7 +102,14 @@ function fakeHost(options: { startError?: unknown; job?: string } = {}) {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-const request = cloudRequest("c1", 1 / 60, { angle: 180, quality: "fast" });
+/** Clip de 4 s d'un média à 30 im./s, à `speed`, dans une séquence à 30 im./s. */
+function factsAt(speed = 1): Facts {
+  const clip = videoClip("c1", 0, 4 * SECOND);
+  const fast = { ...clip, props: { ...clip.props, speed: { type: "constant", rate: speed } } };
+  const seq = sequence([{ kind: "video", clips: [fast as typeof clip] }]);
+  return factsOf(fast as typeof clip, info({ fps: { num: 30, den: 1 } }), seq);
+}
+const request = cloudRequest("c1", { angle: 180, quality: "fast" }, factsAt());
 
 describe("choix entre local et cloud", () => {
   it("laisse le cloud discret quand le rendu local est court", () => {
@@ -289,5 +304,16 @@ describe("messages et carte « En cours » du cloud", () => {
 describe("offre", () => {
   it("dit qu'il faut une offre payante quand Bobine répond plan", () => {
     expect(say(reasonText("plan"))).toMatch(/Starter/);
+  });
+});
+
+describe("paramètres résolus avant l'envoi (le serveur ne voit pas la séquence)", () => {
+  it("envoie l'obturateur déjà plafonné à quatre images du média, comme en local", () => {
+    const fast = factsAt(8);
+    const options = { angle: 360, quality: "fine" as const };
+    const sent = cloudRequest("c1", options, fast);
+    expect(shutterOf(options, fast).capped).toBe(true);
+    expect(sent.params.shutter_s).toBeCloseTo(MAX_SHUTTER_FRAMES / 30, 9);
+    expect(sent.params.shutter_s).toBe(shutterOf(options, fast).seconds);
   });
 });

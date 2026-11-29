@@ -1,7 +1,6 @@
 // Réglages d'un rendu, préréglages et descriptif du résultat (fonctions pures, testées). Une même
 // forme sert à la commande (réglages de « Mes extensions ») et au panneau (clip sélectionné).
-import type { Clip, MediaInfo, Rational, Sequence } from "@bobine/plugin-sdk";
-import { type CloudPhase, PHASES } from "./cloud";
+import type { Clip, CloudPhase, MediaInfo, Rational, Sequence } from "@bobine/plugin-sdk";
 import { fpsOf, frameSize, seconds, speedRate } from "./model";
 
 export type Quality = "fast" | "fine";
@@ -148,6 +147,8 @@ export type Job = {
 };
 
 export type CloudState = { phase: CloudPhase; eta_s: number | null; at: number };
+
+const PHASES: CloudPhase[] = ["upload", "queued", "render", "download", "import"];
 
 /** Messages entre le panneau et la logique (`bobine.post`). */
 export type PanelMessage =

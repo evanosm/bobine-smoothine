@@ -238,10 +238,9 @@ let consentOpen = false;
 let cloudTimer: ReturnType<typeof setTimeout> | undefined;
 
 function cloudTarget(c: Current) {
-  const shutter = shutterOf(options, c.facts);
-  const request = cloudRequest(c.found.clip.id, shutter.seconds, options);
+  const request = cloudRequest(c.found.clip.id, options, c.facts);
   const key = `${request.clip}|${request.params.shutter_s.toFixed(6)}|${request.params.quality}`;
-  return { request, key, closed: shutter.seconds <= 0 };
+  return { request, key, closed: request.params.shutter_s <= 0 };
 }
 
 function scheduleCloudEstimate(): void {
