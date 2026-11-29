@@ -17,7 +17,7 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     env:
-      SDK_COMMIT: 0833373a8e88e304c9869fd5703379ab5b937e03
+      SDK_COMMIT: 955d48fdd9154c6d3626ba6711012f8ee803473f
       SMOOTHINE_REQUIRE_GPU: "1"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:

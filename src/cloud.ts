@@ -2,8 +2,6 @@
 // `cloud:render`, contrat : docs/plugins/cloud-gpu.md §5.1 du dépôt de Bobine). Bobine recopie la
 // plage utilisée du clip, l'envoie, suit la tâche, télécharge et importe le résultat ; le plugin
 // annonce le prix, suit la progression et propose `ReplaceClipMedia` comme après un rendu local.
-// TODO(publication) : `engines.bobine` de bobine.json à monter à la version qui apporte
-// `cloud.render` (pas encore fixée).
 import {
   type Bobine,
   BobineError,

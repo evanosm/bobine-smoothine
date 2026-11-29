@@ -82,7 +82,7 @@ jobs:
     permissions:
       contents: write
     env:
-      SDK_COMMIT: 0833373a8e88e304c9869fd5703379ab5b937e03
+      SDK_COMMIT: 955d48fdd9154c6d3626ba6711012f8ee803473f
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
